@@ -2,6 +2,8 @@ package numberTypes
 
 import numberTypes.piTypes.ℿ
 
+import scala.annotation.unchecked.uncheckedVariance
+
 object wType:
 
   sealed trait 𝕎[I, B[_ <: I]]:
@@ -12,11 +14,11 @@ object wType:
       f: [j <: I, Subtree[_ <: B[j]] <: 𝕎[I, B]] => (
         nodeType: j,
         subtrees: (b: B[j]) => Subtree[b.type]
-      ) => R[𝕎.Sup[I, B, j, Subtree]]
+      ) => R[𝕎.sup[I, B, j, Subtree]]
     ): R[this.type]
 
   object 𝕎:
-    final case class Sup[J, Br[_ <: J], j <: J, Subtree[_ <: Br[j]] <: 𝕎[J, Br]](
+    final case class sup[J, Br[_ <: J], j <: J, Subtree[_ <: Br[j]] <: 𝕎[J, Br]](
       nodeType: j,
       subtrees: (b: Br[j]) => Subtree[b.type]
     ) extends 𝕎[J, Br]:
@@ -27,7 +29,7 @@ object wType:
         f: [k <: J, Sub[_ <: Br[k]] <: 𝕎[J, Br]] => (
           nodeType: k,
           subtrees: (b: Br[k]) => Sub[b.type]
-        ) => R[Sup[J, Br, k, Sub]]
+        ) => R[sup[J, Br, k, Sub]]
       ): R[this.type] =
         f[j, Subtree](nodeType, subtrees).asInstanceOf[R[this.type]]
 
@@ -36,7 +38,7 @@ object wType:
         nodeType: j,
         subtrees: (b: B[j]) => Subtree[b.type],
         ih: (b: B[j]) => R[Subtree[b.type]]
-      ) => R[Sup[I, B, j, Subtree]]
+      ) => R[sup[I, B, j, Subtree]]
     ): ℿ[𝕎[I, B], R] = (w: 𝕎[I, B]) =>
       w.eliminate[R](
         [j <: I, Subtree[_ <: B[j]] <: 𝕎[I, B]] => (
@@ -49,6 +51,8 @@ object wType:
 
           alg[j, Subtree](nodeType, subtrees, ih)
       )
+
+    def rec[I, B[_ <: I], R] = ind[I, B, Const[R]]
 
   end 𝕎
 
@@ -74,12 +78,12 @@ object wType:
     type IntBoolTree = Tree[Int, Boolean]
     type IntBoolArity = TreeArity[Int, Boolean]
 
-    val emptyLeaf: 𝕎.Sup[Ind, IntBoolArity, Leaf.type, [_ <: IntBoolArity[Leaf.type]] =>> Nothing] =
-      𝕎.Sup[Ind, IntBoolArity, Leaf.type, [_ <: IntBoolArity[Leaf.type]] =>> Nothing](
+    val emptyLeaf: 𝕎.sup[Ind, IntBoolArity, Leaf.type, [_ <: IntBoolArity[Leaf.type]] =>> Nothing] =
+      𝕎.sup[Ind, IntBoolArity, Leaf.type, [_ <: IntBoolArity[Leaf.type]] =>> Nothing](
         Leaf, (n: Nothing) => n
       )
 
-    def intNode[T <: IntBoolTree](v: Int, subtree: T) = 𝕎.Sup[Ind, IntBoolArity,
+    def intNode[T <: IntBoolTree](v: Int, subtree: T) = 𝕎.sup[Ind, IntBoolArity,
       Node0[Int, Boolean],
       [_ <: IntBoolArity[Node0[Int, Boolean]]] =>> T
     ](Node0(v), _ => subtree)
@@ -88,7 +92,7 @@ object wType:
       case false => T0
       case true  => T1
 
-    def boolNode[T0 <: IntBoolTree, T1 <: IntBoolTree](v: Boolean, subtree0: T0, subtree1: T1) = 𝕎.Sup[Ind, IntBoolArity,
+    def boolNode[T0 <: IntBoolTree, T1 <: IntBoolTree](v: Boolean, subtree0: T0, subtree1: T1) = 𝕎.sup[Ind, IntBoolArity,
       Node1[Nothing, Boolean],
       [b <: Bool] =>> BoolNode[T0, T1][b]
     ](
@@ -103,19 +107,20 @@ object wType:
     val tree2 = intNode(42, boolNode(false, emptyLeaf, emptyLeaf))
     val tree3 = intNode(43, boolNode(true, emptyLeaf, emptyLeaf))
 
-    def toString(w: IntBoolTree): String = w match
-      case 𝕎.Sup(Node0(i), s) =>
-        val f = s.asInstanceOf[Unit => IntBoolTree]
-        s"$i -> ${toString(f(()))}"
-      case 𝕎.Sup(Node1(b), s) =>
-        val f = s.asInstanceOf[Bool => IntBoolTree]
-        s"$b => (${toString(f(false))}, ${toString(f(true))})"
-      case 𝕎.Sup(TreeIndex.Leaf, _) =>
-        "∅"
+    val toStr =
+      𝕎.rec[Ind, IntBoolArity, String]:
+        [j <: Ind, Subtree[_ <: IntBoolArity[j]] <: 𝕎[Ind, IntBoolArity]] =>
+          (nodeType, _, ih) => nodeType match
+            case Leaf => "∅"
+            case Node0(i) => s"$i -> ${ih.asInstanceOf[Unit => String](())}"
+            case Node1(b) =>
+              val rec1 = ih.asInstanceOf[Bool => String]
+              s"$b => (${rec1(false)}, ${rec1(true)})"
 
-    println(toString(tree1))
-    println(toString(tree2))
-    println(toString(tree3))
+
+    println(toStr(tree1))
+    println(toStr(tree2))
+    println(toStr(tree3))
 
     // =========================================================================
     // ЗАВИСИМАЯ ИНДУКЦИЯ С НЕКОНСТАНТНЫМ МОТИВОМ (MATCH TYPE)
@@ -123,21 +128,16 @@ object wType:
 
     // это только путь - последовательность выбора веток в узлах
     type Path[w <: IntBoolTree] <: Tuple = w match
-      case 𝕎.Sup[Ind, IntBoolArity, Leaf.type, sub] => EmptyTuple
-      case 𝕎.Sup[Ind, IntBoolArity, Node1[Nothing, Boolean], sub] => Boolean *: Path[sub[false]]
-      case 𝕎.Sup[Ind, IntBoolArity, Node0[Int, Boolean], sub] => Unit *: Path[sub[Unit]]
+      case 𝕎.sup[Ind, IntBoolArity, Leaf.type, sub] => EmptyTuple
+      case 𝕎.sup[Ind, IntBoolArity, Node1[Nothing, Boolean], sub] => Boolean *: Path[sub[false]]
+      case 𝕎.sup[Ind, IntBoolArity, Node0[Int, Boolean], sub] => Unit *: Path[sub[Unit]]
 
 
     val findLeftmostLeaf: ℿ[IntBoolTree, Path] =
-      𝕎.ind[Ind, IntBoolArity, Path](
-        [j <: Ind, Subtree[_ <: IntBoolArity[j]] <: 𝕎[Ind, IntBoolArity]] => (
-          nodeType,
-          subtrees,
-          ih
-        ) =>
-          (nodeType match
-            case Leaf =>
-              EmptyTuple
+      𝕎.ind[Ind, IntBoolArity, Path]:
+        [j <: Ind, Subtree[_ <: IntBoolArity[j]] <: 𝕎[Ind, IntBoolArity]] =>
+          (nodeType, subtrees, ih) => (nodeType match
+            case Leaf => EmptyTuple
 
             case Node0(_) =>
               type S[_ <: Unit] <: 𝕎[Ind, IntBoolArity]
@@ -148,8 +148,7 @@ object wType:
               type S[_ <: Bool] <: 𝕎[Ind, IntBoolArity]
               val ihBool = ih.asInstanceOf[(b: Bool) => Path[S[b.type]]]
               false *: ihBool(false)
-            ).asInstanceOf[Path[𝕎.Sup[Ind, IntBoolArity, j, Subtree]]]
-      )
+          ).asInstanceOf[Path[𝕎.sup[Ind, IntBoolArity, j, Subtree]]]
 
     // Типы выводятся АВТОМАТИЧЕСКИ без ручных аннотаций и без предупреждений:
     val p0 = findLeftmostLeaf(emptyLeaf)
@@ -169,9 +168,9 @@ object wType:
     // 1. НЕКОНСТАНТНЫЙ МОТИВ (match type):
     // Тип результата зависит от того, какой узел находится в корне дерева w!
     type NodeSummary[w <: IntBoolTree] = w match
-      case 𝕎.Sup[Ind, IntBoolArity, Leaf.type, sub] => String
-      case 𝕎.Sup[Ind, IntBoolArity, Node0[Int, Boolean], sub] => Int
-      case 𝕎.Sup[Ind, IntBoolArity, Node1[Nothing, Boolean], sub] => (Boolean, Int)
+      case 𝕎.sup[Ind, IntBoolArity, Leaf.type, sub] => String
+      case 𝕎.sup[Ind, IntBoolArity, Node0[Int, Boolean], sub] => Int
+      case 𝕎.sup[Ind, IntBoolArity, Node1[Nothing, Boolean], sub] => (Boolean, Int)
 
     // Вспомогательная функция для извлечения метрики из результата индуктивной гипотезы
     def extractMetric(res: Any): Int = res match
@@ -181,26 +180,16 @@ object wType:
 
     // 2. Вызов зависимого индуктора 𝕎.ind:
     val summarize: ℿ[IntBoolTree, NodeSummary] =
-      𝕎.ind[Ind, IntBoolArity, NodeSummary](
-        [j <: Ind, Subtree[_ <: IntBoolArity[j]] <: 𝕎[Ind, IntBoolArity]] => (
-          nodeType,
-          subtrees,
-          ih
-        ) =>
-          (nodeType match
-            case Leaf =>
-              "∅"
-
-            case Node0(v) =>
-              val ih0 = ih.asInstanceOf[Unit => Any]
-              v + extractMetric(ih0(()))
-
+      𝕎.ind[Ind, IntBoolArity, NodeSummary]:
+        [j <: Ind, Subtree[_ <: IntBoolArity[j]] <: 𝕎[Ind, IntBoolArity]] =>
+          (nodeType, subtrees, ih) => (nodeType match
+            case Leaf => "∅"
+            case Node0(v) => v + extractMetric(ih.asInstanceOf[Unit => Any](()))
             case Node1(b) =>
               val ihBool = ih.asInstanceOf[Bool => Any]
-              val total = 1 + extractMetric(ihBool(false)) + extractMetric(ihBool(true))
-              (b, total)
-            ).asInstanceOf[NodeSummary[𝕎.Sup[Ind, IntBoolArity, j, Subtree]]]
-      )
+              (b, 1 + extractMetric(ihBool(false)) + extractMetric(ihBool(true)))
+          ).asInstanceOf[NodeSummary[𝕎.sup[Ind, IntBoolArity, j, Subtree]]]
+
 
     // 3. Проверка редукции match type на конкретных деревьях:
     val r0 = summarize(emptyLeaf)
@@ -210,6 +199,80 @@ object wType:
     println(s"r0 = $r0") // ∅
     println(s"r1 = $r1") // (false,2)
     println(s"r2 = $r2") // 43
+
+  end test
+
+
+
+  object testNat:
+
+    type NatArity[I <: 𝔹] = I match
+      case false => Nothing
+      case true => Unit
+    type ℕ = 𝕎[𝔹, NatArity]
+
+    //type NatZero = 𝕎.sup[𝔹, NatArity, false, Const[Nothing]]
+    opaque type NatZero <: 𝕎.sup[𝔹, NatArity, false, Const[Nothing]] =
+      𝕎.sup[𝔹, NatArity, false, Const[Nothing]]
+    type NatSucc[P <: ℕ] = 𝕎.sup[𝔹, NatArity, true, Const[P]]
+
+    type NatPrev[N <: ℕ] <: ℕ = N match
+      //case 𝕎.sup[𝔹, NatArity, false, _] => Nothing
+      //case 𝕎.sup[𝔹, NatArity, true, p] => p[NatArity[true]] & ℕ
+      case 𝕎.sup[_, _, _, p] => p[Unit] & ℕ
+
+    object ℕ:
+      val zero: NatZero = 𝕎.sup(false, _.asInstanceOf[Nothing])
+      def succ[P <: ℕ](p: P): NatSucc[P] = 𝕎.sup(true, _ => p)
+
+      def ind[R[_ <: ℕ]](
+        default: R[NatZero],
+        next: (n: ℕ) => R[n.type] => R[NatSucc[n.type]]
+      ): ℿ[ℕ, R] =
+        𝕎.ind[𝔹, NatArity, R]:
+          [j <: 𝔹, Subtree[_ <: NatArity[j]] <: 𝕎[𝔹, NatArity]] =>
+            (nodeType, subtrees, ih) => (nodeType match
+              case false => default
+              case true =>
+                val prev = subtrees.asInstanceOf[Unit => ℕ](())
+                val prevIh  = ih.asInstanceOf[Unit => R[prev.type]](())
+                next(prev)(prevIh)
+            ).asInstanceOf[R[𝕎.sup[𝔹, NatArity, j, Subtree]]]
+    
+//    type TupleFamily[I <: ℕ] <: Tuple = I match
+//      case 𝕎.sup[𝔹, NatArity, false, _] => EmptyTuple
+//      case 𝕎.sup[𝔹, NatArity, true, p] => Int *: TupleFamily[p[NatArity[true]]]
+
+    type TupleFamily[I <: ℕ] <: Tuple = I#Node match
+      case false => EmptyTuple
+      case true  => Int *: TupleFamily[NatPrev[I]]
+  
+    val n0 = ℕ.zero
+    val n1 = ℕ.succ(n0)
+    val n2: NatSucc[NatSucc[NatZero]] = ℕ.succ(n1)
+    val n3 = ℕ.succ(n2)
+    val n4 = ℕ.succ(n3)
+    val n5 = ℕ.succ(n4)
+    val n6 = ℕ.succ(n5)
+
+    type FibState[N <: ℕ] = (Int, Int, TupleFamily[N])
+
+    val fibInductor = ℕ.ind[FibState](
+      default = (0, 1, EmptyTuple),
+      next = prev =>
+        case (a, b, tup) => (b, a + b, (b *: tup)).asInstanceOf[FibState[NatSucc[prev.type]]]
+    )
+
+    println("--- Числа Фибоначчи ---")
+    println(s"f0 = ${fibInductor(n0)._3}") // ()
+    println(s"f1 = ${fibInductor(n1)._3}") // (1)
+    println(s"f2 = ${fibInductor(n2)._3}") // (1, 1)
+    println(s"f3 = ${fibInductor(n3)._3}") // (1, 1, 2)
+    println(s"f4 = ${fibInductor(n4: ℕ)._3}") // (1, 1, 2, 3)
+    println(s"f5 = ${fibInductor(n5: ℕ)._3}") // (1, 1, 2, 3, 5)
+    println(s"f6 = ${fibInductor(n6: ℕ)._3}") // (1, 1, 2, 3, 5, 8)
+
+    println("==================================================")
 
 
 

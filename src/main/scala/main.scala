@@ -26,6 +26,7 @@ def main() =
   natWellFoundedNew.test
   bTree.test
   wType.test
+  wType.testNat
 
 
   //identityType.test
