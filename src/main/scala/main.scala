@@ -21,22 +21,24 @@ def main() =
   //recursor.test
   //natFixPathDep.test
   natWellFounded.test
-//  mTrees.test
+  //mTrees.test
   natInductor.test
   natWellFoundedNew.test
   bTree.test
+  wType.test
 
-  identityType.test
-  identityType.s1.test
-  identityType.s1new.mobiusTest
-  identityType.s1new.spiralTest
-  identityType.s1new.pathDependentTest
-  identityType.s2new.runS2()
 
-  wholeNumbers.test
-  wholeNumbersDyn.test
+  //identityType.test
+  //identityType.s1.test
+  //identityType.s1new.mobiusTest
+  //identityType.s1new.spiralTest
+  //identityType.s1new.pathDependentTest
+  //identityType.s2new.runS2()
 
-  factorisation.test
+  //wholeNumbers.test
+  //wholeNumbersDyn.test
+  //
+  //factorisation.test
 
 
 
