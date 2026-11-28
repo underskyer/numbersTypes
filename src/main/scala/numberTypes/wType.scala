@@ -7,8 +7,6 @@ import scala.annotation.unchecked.uncheckedVariance
 object wType:
 
   sealed trait 𝕎[I, B[_ <: I]]:
-    type Node <: I
-    type Children[_ <: B[Node]] <: 𝕎[I, B]
 
     def eliminate[R[_ <: 𝕎[I, B]]](
       f: [j <: I, Subtree[_ <: B[j]] <: 𝕎[I, B]] => (
@@ -22,9 +20,6 @@ object wType:
       nodeType: j,
       subtrees: (b: Br[j]) => Subtree[b.type]
     ) extends 𝕎[J, Br]:
-      type Node = j
-      type Children[b <: Br[j]] = Subtree[b]
-
       override def eliminate[R[_ <: 𝕎[J, Br]]](
         f: [k <: J, Sub[_ <: Br[k]] <: 𝕎[J, Br]] => (
           nodeType: k,
@@ -211,9 +206,9 @@ object wType:
       case true => Unit
     type ℕ = 𝕎[𝔹, NatArity]
 
-    //type NatZero = 𝕎.sup[𝔹, NatArity, false, Const[Nothing]]
-    opaque type NatZero <: 𝕎.sup[𝔹, NatArity, false, Const[Nothing]] =
-      𝕎.sup[𝔹, NatArity, false, Const[Nothing]]
+    type NatZero = 𝕎.sup[𝔹, NatArity, false, Const[Nothing]]
+//    opaque type NatZero <: 𝕎.sup[𝔹, NatArity, false, Const[Nothing]] =
+//      𝕎.sup[𝔹, NatArity, false, Const[Nothing]]
     type NatSucc[P <: ℕ] = 𝕎.sup[𝔹, NatArity, true, Const[P]]
 
     type NatPrev[N <: ℕ] <: ℕ = N match
@@ -238,15 +233,11 @@ object wType:
                 val prevIh  = ih.asInstanceOf[Unit => R[prev.type]](())
                 next(prev)(prevIh)
             ).asInstanceOf[R[𝕎.sup[𝔹, NatArity, j, Subtree]]]
-    
-//    type TupleFamily[I <: ℕ] <: Tuple = I match
-//      case 𝕎.sup[𝔹, NatArity, false, _] => EmptyTuple
-//      case 𝕎.sup[𝔹, NatArity, true, p] => Int *: TupleFamily[p[NatArity[true]]]
 
-    type TupleFamily[I <: ℕ] <: Tuple = I#Node match
-      case false => EmptyTuple
-      case true  => Int *: TupleFamily[NatPrev[I]]
-  
+    type TupleFamily[I <: ℕ] <: Tuple = I match
+      case 𝕎.sup[𝔹, NatArity, false, _] => EmptyTuple
+      case 𝕎.sup[𝔹, NatArity, true, p] => Int *: TupleFamily[p[NatArity[true]]]
+
     val n0 = ℕ.zero
     val n1 = ℕ.succ(n0)
     val n2: NatSucc[NatSucc[NatZero]] = ℕ.succ(n1)
@@ -258,9 +249,9 @@ object wType:
     type FibState[N <: ℕ] = (Int, Int, TupleFamily[N])
 
     val fibInductor = ℕ.ind[FibState](
-      default = (0, 1, EmptyTuple),
+      default = (0, 1, EmptyTuple).asInstanceOf[FibState[NatZero]],
       next = prev =>
-        case (a, b, tup) => (b, a + b, (b *: tup)).asInstanceOf[FibState[NatSucc[prev.type]]]
+        case (a, b, tup) => (b, a + b, b *: tup).asInstanceOf[FibState[NatSucc[prev.type]]]
     )
 
     println("--- Числа Фибоначчи ---")
