@@ -1,5 +1,6 @@
 import numberTypes.*
-import numberTypes.inductor.*
+import constructiveTT.{bTree, chirchNatural, natural, piTypes, sigmaTypes, vec, wType}
+import numberTypes.natual.*
 
 @main
 def main() =
