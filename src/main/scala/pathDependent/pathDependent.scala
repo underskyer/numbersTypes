@@ -7,4 +7,4 @@ type ∑[F[_]] = {
   val fx: F[X]
 }
 
-type StringEither = ({ type L[X] = Either[String, X] })#L
+type StringEither = { type L[X] = Either[String, X] }#L
