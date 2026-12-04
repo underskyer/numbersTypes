@@ -25,25 +25,28 @@ object hotel:
         val guest = guests.remove(key)
         println(s"[$name] номер $key освобождён $guest")
 
+  type Booking = (h: Hotel) => String => h.Key
+  val book: Booking = (h: Hotel) => (guest: String) => h.checkIn(guest)
+
   object test:
-    val hilton: Hotel = Hotel("Hilton")
-    val ibis: Hotel = Hotel("Ibis")
+    val hilton:   Hotel = Hotel("Hilton")
+    val marriott: Hotel = Hotel("Marriott")
 
     summon[hilton.Key <:< Hotel#Key]
 
     //type ppp = [X <: Hotel] => () => X#Key
 
-    val ka: hilton.Key = hilton.checkIn("Alice")
-    val kb: ibis.Key   = ibis.checkIn("Bob")
+    val ka: hilton.Key   = hilton.checkIn("Alice")
+    val kb: marriott.Key = book(marriott)("Bob")
 
     //hilton.useRoom(kb) // ❌ не компилируется
     //ibis.useRoom(ka)   // ❌ не компилируется
     hilton.useRoom(ka)   // ✅ [Hilton] номер 101 используется Alice
-    ibis.useRoom(kb)     // ✅ [Ibis] номер 101 используется Bob
+    marriott.useRoom(kb) // ✅ [Ibis] номер 101 используется Bob
 
     //hilton.checkOut(kb) // ❌ не компилируется
     //ibis.checkOut(ka)   // ❌ не компилируется
     hilton.checkOut(ka)   // ✅ [Hilton] номер 101 освобождён Alice
-    ibis.checkOut(kb)     // ✅ [Ibis] номер 101 освобождён Bob
+    marriott.checkOut(kb) // ✅ [Ibis] номер 101 освобождён Bob
 
 
