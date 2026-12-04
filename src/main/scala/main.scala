@@ -43,5 +43,6 @@ def main() =
   //factorisation.test
 
   pathDependent.natural.test
+  pathDependent.config.test
 
 
