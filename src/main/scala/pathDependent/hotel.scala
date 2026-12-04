@@ -29,6 +29,10 @@ object hotel:
     val hilton: Hotel = Hotel("Hilton")
     val ibis: Hotel = Hotel("Ibis")
 
+    summon[hilton.Key <:< Hotel#Key]
+
+    //type ppp = [X <: Hotel] => () => X#Key
+
     val ka: hilton.Key = hilton.checkIn("Alice")
     val kb: ibis.Key   = ibis.checkIn("Bob")
 
