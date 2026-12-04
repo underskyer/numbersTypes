@@ -44,5 +44,6 @@ def main() =
 
   pathDependent.natural.test
   pathDependent.config.test
+  pathDependent.httpClient.test
 
 
