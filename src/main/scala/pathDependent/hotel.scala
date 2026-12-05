@@ -29,6 +29,12 @@ object hotel:
   val book: Booking = (h: Hotel) => (guest: String) => h.checkIn(guest)
 
   object test:
+
+    println("==================================================")
+    println("     Пример типов, зависящих пути. ОТЕЛИ.         ")
+    println("==================================================")
+
+
     val hilton:   Hotel = Hotel("Hilton")
     val marriott: Hotel = Hotel("Marriott")
 
