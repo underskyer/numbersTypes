@@ -25,6 +25,9 @@ setlocal
 
 for %%I in ("%~dp0..") do set "PROJ=%%~fI"
 set "JAVA=%USERPROFILE%\.jdks\openjdk-26\bin\java.exe"
+if not exist "%JAVA%" (
+  for /d %%D in ("%USERPROFILE%\.jdks\openjdk-26*") do if exist "%%~fD\bin\java.exe" set "JAVA=%%~fD\bin\java.exe"
+)
 set "JAR=%PROJ%\.tools\sbt-launch-2.0.9.jar"
 
 rem sbt treats the CURRENT directory as the project root: without this cd a run
