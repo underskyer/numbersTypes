@@ -46,5 +46,6 @@ def main() =
   pathDependent.config.test
   pathDependent.httpClient.test
   pathDependent.hotel.test
+  typeLevel.tuples.test
 
 
