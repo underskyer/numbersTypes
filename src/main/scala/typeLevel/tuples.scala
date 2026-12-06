@@ -10,6 +10,35 @@ object tuples:
 
     // кортеж — разнородный список фиксированной длины:
     // у каждого элемента свой тип, но форма списка известна на этапе компиляции
+
+    val sasha = ("Саша", 22, true)
+    val sex: Boolean = sasha(2) // ≡ sasha._3 (нюансы индексирования)
+
+    summon[(String, Int, Boolean) =:= String *: Int  *: Boolean *: EmptyTuple]
+
+    sasha.head // "Саша"
+    sasha.tail // (42, true)
+    sasha.size // 3
+
+    val sashaReached = sasha ++ (88000000000L, "Воронеж") // ("Саша", 22, true, 88000000000L, "Воронеж")
+    sashaReached.size // 5
+
+    val sashaZayka = sasha.zip(("Зайка", 18, false)) // (("Саша", "Зайка"), (22, 18), (true, false))
+    println(sashaZayka)
+
+
+
+    type MapBool[T] = T match
+      case Boolean => String
+      case _ => Option[T]
+    val res = sasha.map[MapBool] {
+      [E] => e =>
+        e match
+          case b: Boolean => if b then ("был": String) else ("будет": String)
+          case _ => Some(e)
+    }
+    println(res)
+
     val t = (1, "hello", true)
 
     // доступ к элементам по позиции
