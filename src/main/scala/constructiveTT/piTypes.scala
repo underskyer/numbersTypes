@@ -38,7 +38,7 @@ object piTypes:
 
 
     type ProdΠ[A, B] = ℿ[𝔹, Pair[A, B]]
-    def prodΠIso[A, B]: (A × B) ~ ProdΠ[A, B] = (
+    def prodΠIso[A, B]: (A × B) ≅ ProdΠ[A, B] = (
       forward = ab =>
         case _: false => ab._1
         case _: true  => ab._2,
@@ -46,7 +46,7 @@ object piTypes:
     )
 
     type Exp[A, B] = ℿ[A, Const[B]]
-    def expIso[A, B]: (A => B) ~ Exp[A, B] = (
+    def expIso[A, B]: (A => B) ≅ Exp[A, B] = (
       forward = identity,
       backward = f => f(_)
     )

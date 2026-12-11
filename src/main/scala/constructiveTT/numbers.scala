@@ -10,12 +10,12 @@ object numbers:
   type Nat = μ[Countable]
 
   opaque type Sum[A] = A × A
-  type SumAlgebra = Algebra[Sum]
+  type SumAlgebra = 𝒜𝓁ℊ[Sum]
 //  type PeanoSumRule  = [A, B] => Sum[Succ[A], B] => Sum[A, Succ[B]]
 //  type PeanoSumZRule = [A, B] => Sum[Zero, B] => B
 
   opaque type Mul[A] = A × A
-  type MulAlgebra = Algebra[Mul]
+  type MulAlgebra = 𝒜𝓁ℊ[Mul]
 //  type PeanoMulRule  = [A, B] => Mul[Succ[A], B] => Sum[B, Mul[A, B]]
 //  type PeanoMulZRule = [A, B] => Mul[Zero, B] => Zero
 

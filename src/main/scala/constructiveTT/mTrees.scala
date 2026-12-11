@@ -1,5 +1,6 @@
 package constructiveTT
 
+import constructiveTT.inductor.{*, given}
 import sigmaTypes.{InΣ, ⅀}
 
 object mTrees:

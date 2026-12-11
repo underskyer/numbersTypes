@@ -8,7 +8,7 @@ object recursor:
   //type Recursor[In[+_], Type] = Π[Any, [C] =>> Algebra[In][C] => Type => C]
   //type Recursor[In[+_], T] = Algebra[In] ~> (T => *)
 
-  type Recursor[In[+_]] = Algebra[In] ~> (Fix[In] => *)
+  type Recursor[In[+_], T] = 𝒜𝓁ℊ[In] ~> (T => *)
 
 
 //  type Recursor2[In[_, _, +_], Type[_, _]] = [A, B] => () =>

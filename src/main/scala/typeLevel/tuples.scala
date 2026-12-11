@@ -56,6 +56,9 @@ object tuples:
 
     println(sasha.map([E] => (e: E) => Option(e)))
 
+    val ll = ("Саша", 22, true).map([E] => (e: E) => Option(e))
+    val ii = ("Саша", 22, true)(2): Boolean
+
     println(sasha.map[MapBool]:
       [E] => e => e match
         case b: Boolean => if b then ("был": String) else ("будет": String)

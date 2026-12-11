@@ -1,10 +1,11 @@
 package numberTypes.natual
 
+import constructiveTT.inductor.{Brn, ℙ}
 import numberTypes.*
 import constructiveTT.piTypes.ℿ
 import constructiveTT.sigmaTypes.{InΣ, ⅀}
 import constructiveTT.wellFounded.𝕎
-import constructiveTT.{Brn, Const, μᵢ, ℙ, 𝔹}
+import constructiveTT.*
 
 object natWellFounded:
 

@@ -1,6 +1,6 @@
 package numberTypes.whole
 
-import constructiveTT.{++, Algebra, Functor, ~>}
+import constructiveTT.{++, 𝒜𝓁ℊ, Functor, ~>}
 
 object wholeNumbersDyn:
 
@@ -24,14 +24,14 @@ object wholeNumbersDyn:
     given tree: [F[+_], A, G[+_]: {Functor as G, Inject[F] as toF}, X: ToFree[F, A] as toFree] => ToFree[F, A][G[X]] =
       G(toFree) andThen toF[Free[F, A]] andThen Free.Suspend[F, A]
 
-    def fold[F[+_]: Functor as F, A](alg: Algebra[F][A]): Algebra[Free[F, *]][A] =
+    def fold[F[+_]: Functor as F, A](alg: 𝒜𝓁ℊ[F][A]): 𝒜𝓁ℊ[Free[F, *]][A] =
       case Pure(a) => a
       case Suspend(fa) => alg(F(fold(alg))(fa))
 
   end Free
 
   extension [F[+_] : Functor as F, A](fa: Free[F, A])
-    inline def fold(alg: Algebra[F][A]): A = Free.fold(alg)(fa)
+    inline def fold(alg: 𝒜𝓁ℊ[F][A]): A = Free.fold(alg)(fa)
 
 
   case class Add[+A](a: A, b: A)

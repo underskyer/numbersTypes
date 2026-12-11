@@ -9,7 +9,7 @@ infix type ++[F[_], G[_]] = [X] =>> F[X] + G[X]
 
 infix type ∘[F[_], G[_]] = [A] =>> F[G[A]]
 infix type ~>[F[_], G[_]] = [A] => F[A] => G[A]
-type Algebra[F[_]] = [A] =>> F[A] => A
+type 𝒜𝓁ℊ[F[_]] = [A] =>> F[A] => A
 type Coalgebra[F[_]] = [A] =>> A => F[A]
 type Reader[F[_]] = [A] =>> F[A] => A
 type Functor[F[+_]] = [A, B] => (A => B) => (F[A] => F[B])
@@ -22,8 +22,8 @@ type Pair[A, B] = [R <: 𝔹] =>> R match
   case true => B
 
 
-type μ[F[_]] = Algebra[F] ~> Id
-def cata[F[_]]: Algebra[F] ~> (μ[F] => *) = [A] => alg => _(alg)
+type μ[F[_]] = 𝒜𝓁ℊ[F] ~> Id
+def cata[F[_]]: 𝒜𝓁ℊ[F] ~> (μ[F] => *) = [A] => alg => _(alg)
 
 case class Fix[F[_]](unfix: F[Fix[F]])
 
@@ -70,17 +70,17 @@ type Zero = Zero.type
 case class Succ[+Prev](prev: Prev)
 
 
-infix type ~[A, B] = (
+infix type ≅[A, B] = (
   forward:  A => B,
   backward: B => A
 )
 
 object Iso extends LowPriority:
-  given convFromIso1: [A, B] =>(iso: A ~ B) => Conversion[A, B] = new:
+  given convFromIso1: [A, B] =>(iso: A ≅ B) => Conversion[A, B] = new:
     def apply(a: A) = iso.forward(a)
 
 trait LowPriority:
-  given convFromIso2: [A, B] =>(iso: A ~ B) => Conversion[B, A] = new:
+  given convFromIso2: [A, B] =>(iso: A ≅ B) => Conversion[B, A] = new:
     def apply(b: B) = iso.backward(b)
 
 

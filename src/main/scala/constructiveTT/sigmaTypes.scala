@@ -53,7 +53,7 @@ object sigmaTypes:
 
     type Sum[A, B] = ⅀[𝔹, Pair[A, B]]
 
-    def sumIso[A, B]: (A + B) ~ Sum[A, B] = (
+    def sumIso[A, B]: (A + B) ≅ Sum[A, B] = (
       forward = _.fold[Sum[A, B]](
         InΣ[𝔹, Pair[A, B], false](false, _),
         InΣ[𝔹, Pair[A, B], true](true, _)

@@ -29,3 +29,7 @@ object typeMatching:
     case x: Array[t]    => leafElem(x(0))
     case x: Iterable[t] => leafElem(x.head)
     case x: AnyVal      => x
+
+  type Vector[A, N <: Int & Singleton] = Nothing
+
+  val vect5: Vector[Double, 5] = ???
