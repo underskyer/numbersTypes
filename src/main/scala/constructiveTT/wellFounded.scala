@@ -1,6 +1,5 @@
 package constructiveTT
 
-import constructiveTT.inductor.*
 import piTypes.ℿ
 import sigmaTypes.{InΣ, ⅀}
 

@@ -1,6 +1,5 @@
 package numberTypes.natual
 
-import constructiveTT.inductor.{Brn, ℙ}
 import numberTypes.*
 import constructiveTT.piTypes.ℿ
 import constructiveTT.sigmaTypes.{InΣ, ⅀}

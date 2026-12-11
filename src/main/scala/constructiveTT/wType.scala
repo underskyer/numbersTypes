@@ -1,12 +1,15 @@
 package constructiveTT
 
+import constructiveTT.inductor.{InductionHypothesis, Inductor, 𝒜𝓁ℊ𝒟}
 import piTypes.ℿ
-
-import scala.annotation.unchecked.uncheckedVariance
 
 object wType:
 
   sealed trait 𝕎[I, B[_ <: I]]:
+    type Node <: I
+    type Child[_ <: B[Node]] <: 𝕎[I, B]
+    def nodeType: Node
+    def subtrees: (b: B[Node]) => Child[b.type]
 
     def eliminate[R[_ <: 𝕎[I, B]]](
       f: [j <: I, Subtree[_ <: B[j]] <: 𝕎[I, B]] => (
@@ -20,6 +23,9 @@ object wType:
       nodeType: j,
       subtrees: (b: Br[j]) => Subtree[b.type]
     ) extends 𝕎[J, Br]:
+      type Node = j
+      type Child[t <: Br[Node]] = Subtree[t]
+
       override def eliminate[R[_ <: 𝕎[J, Br]]](
         f: [k <: J, Sub[_ <: Br[k]] <: 𝕎[J, Br]] => (
           nodeType: k,
@@ -48,6 +54,28 @@ object wType:
       )
 
     def rec[I, B[_ <: I], R] = ind[I, B, Const[R]]
+
+    def mkInductor1[I, B[_ <: I]]: Inductor[I, B, 𝕎[I, B]] =
+      [R[_ <: 𝕎[I, B]]] => (alg: 𝒜𝓁ℊ𝒟[I, B, 𝕎[I, B]][R]) =>
+        [tt <: 𝕎[I, B]] => (w: tt) =>
+          val ih: InductionHypothesis[I, B, 𝕎[I, B]][w.Node, w.Child][R] =
+            (b: B[w.Node]) =>
+              mkInductor1[I, B][R](alg)[w.Child[b.type]](w.subtrees(b))
+                .asInstanceOf[R[w.Child[b.type]]]
+
+          alg[w.Node, w.Child, w.type](w.nodeType)(w.subtrees)(ih)
+
+    def ind1[I, B[_ <: I], R[_ <: 𝕎[I, B]]](
+      alg: [j <: I, Subtree[_ <: B[j]] <: 𝕎[I, B]] => (
+        nodeType: j,
+        subtrees: (b: B[j]) => Subtree[b.type],
+        ih: (b: B[j]) => R[Subtree[b.type]]
+      ) => R[sup[I, B, j, Subtree]]
+    ): ℿ[𝕎[I, B], R] =
+      val alg1: 𝒜𝓁ℊ𝒟[I, B, 𝕎[I, B]][R] =
+        [i <: I, Subtree[_ <: B[i]] <: 𝕎[I, B], t <: 𝕎[I, B]] =>
+          nodeType => subtrees => ih => alg[i, Subtree](nodeType, subtrees, ih).asInstanceOf[R[t]]
+      (w: 𝕎[I, B]) => mkInductor1[I, B][R](alg1)[w.type](w)
 
   end 𝕎
 
@@ -129,7 +157,7 @@ object wType:
 
 
     val findLeftmostLeaf: ℿ[IntBoolTree, Path] =
-      𝕎.ind[Ind, IntBoolArity, Path]:
+      𝕎.ind1[Ind, IntBoolArity, Path]:
         [j <: Ind, Subtree[_ <: IntBoolArity[j]] <: 𝕎[Ind, IntBoolArity]] =>
           (nodeType, subtrees, ih) => (nodeType match
             case Leaf => EmptyTuple
@@ -155,6 +183,7 @@ object wType:
 //    summon[p1.type <:< (Boolean, Unit)]
 //    summon[p2.type <:< (Unit, Boolean)]
 
+    println(s"========== пути ==========") // ()
     println(s"p0 = $p0") // ()
     println(s"p1 = $p1") // (false,())
     println(s"p2 = $p2") // ((),false)
@@ -175,7 +204,7 @@ object wType:
 
     // 2. Вызов зависимого индуктора 𝕎.ind:
     val summarize: ℿ[IntBoolTree, NodeSummary] =
-      𝕎.ind[Ind, IntBoolArity, NodeSummary]:
+      𝕎.ind1[Ind, IntBoolArity, NodeSummary]:
         [j <: Ind, Subtree[_ <: IntBoolArity[j]] <: 𝕎[Ind, IntBoolArity]] =>
           (nodeType, subtrees, ih) => (nodeType match
             case Leaf => "∅"
@@ -186,6 +215,7 @@ object wType:
           ).asInstanceOf[NodeSummary[𝕎.sup[Ind, IntBoolArity, j, Subtree]]]
 
 
+    println(s"========== пути ==========") // ()
     // 3. Проверка редукции match type на конкретных деревьях:
     val r0 = summarize(emptyLeaf)
     val r1 = summarize(tree1)
@@ -224,7 +254,7 @@ object wType:
         default: R[NatZero],
         next: (n: ℕ) => R[n.type] => R[NatSucc[n.type]]
       ): ℿ[ℕ, R] =
-        𝕎.ind[𝔹, NatArity, R]:
+        𝕎.ind1[𝔹, NatArity, R]:
           [j <: 𝔹, Subtree[_ <: NatArity[j]] <: 𝕎[𝔹, NatArity]] =>
             (nodeType, subtrees, ih) => (nodeType match
               case false => default
