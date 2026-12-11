@@ -15,7 +15,7 @@ object inductor:
 
   type 𝒜𝓁ℊ𝒟[I, B[_ <: I], T] = [R[_ <: T]] =>>
     [i <: I, Subtree[_ <: B[i]] <: T, t <: T] =>
-      i => ℿ[B[i], Subtree] => // эти типы должны быть связаны с t
+      i => [b <: B[i]] => b => Subtree[b] => // ℿ[B[i], Subtree] => // эти типы должны быть связаны с t
       InductionHypothesis[I, B, T][i, Subtree][R] =>
       R[t]
 

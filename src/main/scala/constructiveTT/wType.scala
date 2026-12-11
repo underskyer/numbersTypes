@@ -156,17 +156,17 @@ object wType:
 
     val findLeftmostLeaf: ℿ[IntBoolTree, Path] =
       𝕎.ind1[Ind, IntBoolArity, Path]:
-        [j <: Ind, Subtree[_ <: IntBoolArity[j]] <: 𝕎[Ind, IntBoolArity]] =>
+        [j <: Ind, Subtree[_ <: IntBoolArity[j]] <: IntBoolTree] =>
           (nodeType, subtrees, ih) => (nodeType match
             case Leaf => EmptyTuple
 
             case Node0(_) =>
-              type S[_ <: Unit] <: 𝕎[Ind, IntBoolArity]
+              type S[_ <: Unit] <: IntBoolTree
               val ih0 = ih.asInstanceOf[Unit => Path[S[Unit]]]
               () *: ih0(())
 
             case Node1(_) =>
-              type S[_ <: Bool] <: 𝕎[Ind, IntBoolArity]
+              type S[_ <: Bool] <: IntBoolTree
               val ihBool = ih.asInstanceOf[(b: Bool) => Path[S[b.type]]]
               false *: ihBool(false)
           ).asInstanceOf[Path[𝕎.sup[Ind, IntBoolArity, j, Subtree]]]
@@ -203,10 +203,10 @@ object wType:
     // 2. Вызов зависимого индуктора 𝕎.ind:
     val summarize: ℿ[IntBoolTree, NodeSummary] =
       𝕎.ind1[Ind, IntBoolArity, NodeSummary]:
-        [j <: Ind, Subtree[_ <: IntBoolArity[j]] <: 𝕎[Ind, IntBoolArity]] =>
+        [j <: Ind, Subtree[_ <: IntBoolArity[j]] <: IntBoolTree] =>
           (nodeType, subtrees, ih) => (nodeType match
             case Leaf => "∅"
-            case Node0(v) => v + extractMetric(ih.asInstanceOf[Unit => Any](()))
+            case Node0(v) => v + extractMetric(ih)
             case Node1(b) =>
               val ihBool = ih.asInstanceOf[Bool => Any]
               (b, 1 + extractMetric(ihBool(false)) + extractMetric(ihBool(true)))
@@ -253,7 +253,7 @@ object wType:
         next: (n: ℕ) => R[n.type] => R[NatSucc[n.type]]
       ): ℿ[ℕ, R] =
         𝕎.ind1[𝔹, NatArity, R]:
-          [j <: 𝔹, Subtree[_ <: NatArity[j]] <: 𝕎[𝔹, NatArity]] =>
+          [j <: 𝔹, Subtree[_ <: NatArity[j]] <: ℕ] =>
             (nodeType, subtrees, ih) => (nodeType match
               case false => default
               case true =>
