@@ -11,12 +11,12 @@ object wType:
     def nodeType: Node
     def subtrees: (b: B[Node]) => Child[b.type]
 
-    def eliminate[R[_ <: 𝕎[I, B]]](
-      f: [j <: I, Subtree[_ <: B[j]] <: 𝕎[I, B]] => (
-        nodeType: j,
-        subtrees: (b: B[j]) => Subtree[b.type]
-      ) => R[𝕎.sup[I, B, j, Subtree]]
-    ): R[this.type]
+//    def eliminate[R[_ <: 𝕎[I, B]]](
+//      f: [j <: I, Subtree[_ <: B[j]] <: 𝕎[I, B]] => (
+//        nodeType: j,
+//        subtrees: (b: B[j]) => Subtree[b.type]
+//      ) => R[𝕎.sup[I, B, j, Subtree]]
+//    ): R[this.type]
 
   object 𝕎:
     final case class sup[J, Br[_ <: J], j <: J, Subtree[_ <: Br[j]] <: 𝕎[J, Br]](
@@ -26,44 +26,42 @@ object wType:
       type Node = j
       type Child[t <: Br[Node]] = Subtree[t]
 
-      override def eliminate[R[_ <: 𝕎[J, Br]]](
-        f: [k <: J, Sub[_ <: Br[k]] <: 𝕎[J, Br]] => (
-          nodeType: k,
-          subtrees: (b: Br[k]) => Sub[b.type]
-        ) => R[sup[J, Br, k, Sub]]
-      ): R[this.type] =
-        f[j, Subtree](nodeType, subtrees).asInstanceOf[R[this.type]]
+//      override def eliminate[R[_ <: 𝕎[J, Br]]](
+//        f: [k <: J, Sub[_ <: Br[k]] <: 𝕎[J, Br]] => (
+//          nodeType: k,
+//          subtrees: (b: Br[k]) => Sub[b.type]
+//        ) => R[sup[J, Br, k, Sub]]
+//      ): R[this.type] =
+//        f[j, Subtree](nodeType, subtrees).asInstanceOf[R[this.type]]
 
-    def ind[I, B[_ <: I], R[_ <: 𝕎[I, B]]](
-      alg: [j <: I, Subtree[_ <: B[j]] <: 𝕎[I, B]] => (
-        nodeType: j,
-        subtrees: (b: B[j]) => Subtree[b.type],
-        ih: (b: B[j]) => R[Subtree[b.type]]
-      ) => R[sup[I, B, j, Subtree]]
-    ): ℿ[𝕎[I, B], R] = (w: 𝕎[I, B]) =>
-      w.eliminate[R](
-        [j <: I, Subtree[_ <: B[j]] <: 𝕎[I, B]] => (
-          nodeType: j,
-          subtrees: (b: B[j]) => Subtree[b.type]
-        ) =>
-          val ih: (b: B[j]) => R[Subtree[b.type]] = (b: B[j]) =>
-            val child: Subtree[b.type] = subtrees(b)
-            ind[I, B, R](alg)(child).asInstanceOf[R[Subtree[b.type]]]
+//    def ind[I, B[_ <: I], R[_ <: 𝕎[I, B]]](
+//      alg: [j <: I, Subtree[_ <: B[j]] <: 𝕎[I, B]] => (
+//        nodeType: j,
+//        subtrees: (b: B[j]) => Subtree[b.type],
+//        ih: (b: B[j]) => R[Subtree[b.type]]
+//      ) => R[sup[I, B, j, Subtree]]
+//    ): ℿ[𝕎[I, B], R] = (w: 𝕎[I, B]) =>
+//      w.eliminate[R](
+//        [j <: I, Subtree[_ <: B[j]] <: 𝕎[I, B]] => (
+//          nodeType: j,
+//          subtrees: (b: B[j]) => Subtree[b.type]
+//        ) =>
+//          val ih: (b: B[j]) => R[Subtree[b.type]] = (b: B[j]) =>
+//            val child: Subtree[b.type] = subtrees(b)
+//            ind[I, B, R](alg)(child).asInstanceOf[R[Subtree[b.type]]]
+//
+//          alg[j, Subtree](nodeType, subtrees, ih)
+//      )
 
-          alg[j, Subtree](nodeType, subtrees, ih)
-      )
-
-    def rec[I, B[_ <: I], R] = ind[I, B, Const[R]]
+    def rec[I, B[_ <: I], R] = ind1[I, B, Const[R]]
 
     def mkInductor1[I, B[_ <: I]]: Inductor[I, B, 𝕎[I, B]] =
       [R[_ <: 𝕎[I, B]]] => (alg: 𝒜𝓁ℊ𝒟[I, B, 𝕎[I, B]][R]) =>
         [tt <: 𝕎[I, B]] => (w: tt) =>
           val ih: InductionHypothesis[I, B, 𝕎[I, B]][w.Node, w.Child][R] =
-            (b: B[w.Node]) =>
-              mkInductor1[I, B][R](alg)[w.Child[b.type]](w.subtrees(b))
-                .asInstanceOf[R[w.Child[b.type]]]
+            (b: B[w.Node]) => mkInductor1[I, B][R](alg)[w.Child[b.type]](w.subtrees(b))
 
-          alg[w.Node, w.Child, w.type](w.nodeType)(w.subtrees)(ih)
+          alg[w.Node, w.Child, tt](w.nodeType)(w.subtrees)(ih)
 
     def ind1[I, B[_ <: I], R[_ <: 𝕎[I, B]]](
       alg: [j <: I, Subtree[_ <: B[j]] <: 𝕎[I, B]] => (

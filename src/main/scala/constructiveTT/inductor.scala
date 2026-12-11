@@ -20,5 +20,5 @@ object inductor:
       R[t]
 
 
-  type Inductor[I, B[_ <: I], T] = [R[_ <: T]] => 𝒜𝓁ℊ𝒟[I, B, T][R] => [tt <: T] => (t: tt) => R[t.type]
+  type Inductor[I, B[_ <: I], T] = [R[_ <: T]] => 𝒜𝓁ℊ𝒟[I, B, T][R] => [tt <: T] => (t: tt) => R[tt] //ℿ[T, R]
 
