@@ -11,13 +11,6 @@ object wType:
     def nodeType: Node
     def subtrees: [Branch <: B[Node]] => (b: Branch) => Child[Branch]
 
-//    def eliminate[R[_ <: 𝕎[I, B]]](
-//      f: [j <: I, Subtree[_ <: B[j]] <: 𝕎[I, B]] => (
-//        nodeType: j,
-//        subtrees: (b: B[j]) => Subtree[b.type]
-//      ) => R[𝕎.sup[I, B, j, Subtree]]
-//    ): R[this.type]
-
   object 𝕎:
     final case class sup[J, Br[_ <: J], j <: J, Subtree[_ <: Br[j]] <: 𝕎[J, Br]](
       nodeType: j,
@@ -26,56 +19,15 @@ object wType:
       type Node = j
       type Child[t <: Br[Node]] = Subtree[t]
 
-//      override def eliminate[R[_ <: 𝕎[J, Br]]](
-//        f: [k <: J, Sub[_ <: Br[k]] <: 𝕎[J, Br]] => (
-//          nodeType: k,
-//          subtrees: (b: Br[k]) => Sub[b.type]
-//        ) => R[sup[J, Br, k, Sub]]
-//      ): R[this.type] =
-//        f[j, Subtree](nodeType, subtrees).asInstanceOf[R[this.type]]
+    def rec[I, B[_ <: I], R] = ind[I, B][Const[R]]
 
-//    def ind[I, B[_ <: I], R[_ <: 𝕎[I, B]]](
-//      alg: [j <: I, Subtree[_ <: B[j]] <: 𝕎[I, B]] => (
-//        nodeType: j,
-//        subtrees: (b: B[j]) => Subtree[b.type],
-//        ih: (b: B[j]) => R[Subtree[b.type]]
-//      ) => R[sup[I, B, j, Subtree]]
-//    ): ℿ[𝕎[I, B], R] = (w: 𝕎[I, B]) =>
-//      w.eliminate[R](
-//        [j <: I, Subtree[_ <: B[j]] <: 𝕎[I, B]] => (
-//          nodeType: j,
-//          subtrees: (b: B[j]) => Subtree[b.type]
-//        ) =>
-//          val ih: (b: B[j]) => R[Subtree[b.type]] = (b: B[j]) =>
-//            val child: Subtree[b.type] = subtrees(b)
-//            ind[I, B, R](alg)(child).asInstanceOf[R[Subtree[b.type]]]
-//
-//          alg[j, Subtree](nodeType, subtrees, ih)
-//      )
-
-    def rec[I, B[_ <: I], R] = ind1[I, B, Const[R]]
-
-    def mkInductor1[I, B[_ <: I]]: Inductor[I, B, 𝕎[I, B]] =
+    def ind[I, B[_ <: I]]: Inductor[I, B, 𝕎[I, B]] =
       [R[_ <: 𝕎[I, B]]] => (alg: 𝒜𝓁ℊ𝒟[I, B, 𝕎[I, B]][R]) =>
         [tt <: 𝕎[I, B]] => (w: tt) =>
           val ih = [b <: B[w.Node]] => (x: b) =>
-            mkInductor1[I, B][R](alg)[w.Child[b]](w.subtrees[b](x))
+            ind[I, B][R](alg)[w.Child[b]](w.subtrees[b](x))
           alg[w.Node, w.Child, tt](w.nodeType)(w.subtrees)(ih)
 
-    def ind1[I, B[_ <: I], R[_ <: 𝕎[I, B]]](
-      alg: [j <: I, Subtree[_ <: B[j]] <: 𝕎[I, B]] => (
-        nodeType: j,
-        subtrees: (b: B[j]) => Subtree[b.type],
-        ih: (b: B[j]) => R[Subtree[b.type]]
-      ) => R[sup[I, B, j, Subtree]]
-    ): ℿ[𝕎[I, B], R] =
-      val alg1: 𝒜𝓁ℊ𝒟[I, B, 𝕎[I, B]][R] =
-        [i <: I, Subtree[_ <: B[i]] <: 𝕎[I, B], t <: 𝕎[I, B]] =>
-          nodeType => subtrees => ih =>
-            val plainSubtrees = (b: B[i]) => subtrees[b.type](b)
-            val plainIh = (b: B[i]) => ih[b.type](b)
-            alg[i, Subtree](nodeType, plainSubtrees, plainIh).asInstanceOf[R[t]]
-      (w: 𝕎[I, B]) => mkInductor1[I, B][R](alg1)[w.type](w)
 
   end 𝕎
 
@@ -132,8 +84,8 @@ object wType:
 
     val toStr =
       𝕎.rec[Ind, IntBoolArity, String]:
-        [j <: Ind, Subtree[_ <: IntBoolArity[j]] <: 𝕎[Ind, IntBoolArity]] =>
-          (nodeType, _, ih) =>
+        [i <: Ind, Subtree[_ <: IntBoolArity[i]] <: IntBoolTree, t <: IntBoolTree] =>
+          nodeType => _ => ih =>
             // мотив постоянный (Const[String]): домен IH на результат не влияет,
             // поэтому хватает одного сужения домена на все ветки
             val rec1 = ih.asInstanceOf[Any => String]
@@ -164,7 +116,7 @@ object wType:
 
     val algPath: PathAlg =
       [i <: Ind, Subtree[_ <: IntBoolArity[i]] <: IntBoolTree, t <: IntBoolTree] =>
-        nodeType => _ => (ih: InductionHypothesis[Ind, IntBoolArity, IntBoolTree][i, Subtree][Path]) => (nodeType match
+        nodeType => _ => ih => (nodeType match
           case Leaf => EmptyTuple
 
           case Node0(_) =>
@@ -178,7 +130,7 @@ object wType:
             false *: ihBool(false)
         ).asInstanceOf[Path[t]]
 
-    val findLeftmostLeaf = 𝕎.mkInductor1[Ind, IntBoolArity][Path](algPath)
+    val findLeftmostLeaf = 𝕎.ind[Ind, IntBoolArity][Path](algPath)
 
     // Типы выводятся АВТОМАТИЧЕСКИ без ручных аннотаций и без предупреждений:
     val p0 = findLeftmostLeaf[emptyLeaf.type](emptyLeaf)
@@ -222,7 +174,7 @@ object wType:
             (b, 1 + extractMetric(ihBool(false)) + extractMetric(ihBool(true)))
         ).asInstanceOf[NodeSummary[t]]
 
-    val summarize = 𝕎.mkInductor1[Ind, IntBoolArity][NodeSummary](algSummary)
+    val summarize = 𝕎.ind[Ind, IntBoolArity][NodeSummary](algSummary)
 
 
     println(s"========== пути ==========") // ()
@@ -273,7 +225,7 @@ object wType:
                 val prevIh  = ih.asInstanceOf[Unit => R[prev.type]](())
                 next(prev)(prevIh)
             ).asInstanceOf[R[t]]
-        val induct = 𝕎.mkInductor1[𝔹, NatArity][R](alg)
+        val induct = 𝕎.ind[𝔹, NatArity][R](alg)
         (n: ℕ) => induct[n.type](n)
 
     type TupleFamily[I <: ℕ] <: Tuple = I match
