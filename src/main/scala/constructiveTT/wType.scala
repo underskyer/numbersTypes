@@ -9,7 +9,7 @@ object wType:
     type Node <: I
     type Child[_ <: B[Node]] <: 𝕎[I, B]
     def nodeType: Node
-    def subtrees: (b: B[Node]) => Child[b.type]
+    def subtrees: [Branch <: B[Node]] => (b: Branch) => Child[Branch]
 
 //    def eliminate[R[_ <: 𝕎[I, B]]](
 //      f: [j <: I, Subtree[_ <: B[j]] <: 𝕎[I, B]] => (
@@ -21,7 +21,7 @@ object wType:
   object 𝕎:
     final case class sup[J, Br[_ <: J], j <: J, Subtree[_ <: Br[j]] <: 𝕎[J, Br]](
       nodeType: j,
-      subtrees: (b: Br[j]) => Subtree[b.type]
+      subtrees: [Branch <: Br[j]] => (b: Branch) => Subtree[Branch]
     ) extends 𝕎[J, Br]:
       type Node = j
       type Child[t <: Br[Node]] = Subtree[t]
@@ -58,9 +58,7 @@ object wType:
     def mkInductor1[I, B[_ <: I]]: Inductor[I, B, 𝕎[I, B]] =
       [R[_ <: 𝕎[I, B]]] => (alg: 𝒜𝓁ℊ𝒟[I, B, 𝕎[I, B]][R]) =>
         [tt <: 𝕎[I, B]] => (w: tt) =>
-          val ih: InductionHypothesis[I, B, 𝕎[I, B]][w.Node, w.Child][R] =
-            (b: B[w.Node]) => mkInductor1[I, B][R](alg)[w.Child[b.type]](w.subtrees(b))
-
+          val ih = (b: B[w.Node]) => mkInductor1[I, B][R](alg)[w.Child[b.type]](w.subtrees(b))
           alg[w.Node, w.Child, tt](w.nodeType)(w.subtrees)(ih)
 
     def ind1[I, B[_ <: I], R[_ <: 𝕎[I, B]]](
@@ -72,7 +70,9 @@ object wType:
     ): ℿ[𝕎[I, B], R] =
       val alg1: 𝒜𝓁ℊ𝒟[I, B, 𝕎[I, B]][R] =
         [i <: I, Subtree[_ <: B[i]] <: 𝕎[I, B], t <: 𝕎[I, B]] =>
-          nodeType => subtrees => ih => alg[i, Subtree](nodeType, subtrees, ih).asInstanceOf[R[t]]
+          nodeType => subtrees => ih =>
+            val plainSubtrees = (b: B[i]) => subtrees[b.type](b)
+            alg[i, Subtree](nodeType, plainSubtrees, ih).asInstanceOf[R[t]]
       (w: 𝕎[I, B]) => mkInductor1[I, B][R](alg1)[w.type](w)
 
   end 𝕎
@@ -101,13 +101,13 @@ object wType:
 
     val emptyLeaf: 𝕎.sup[Ind, IntBoolArity, Leaf.type, [_ <: IntBoolArity[Leaf.type]] =>> Nothing] =
       𝕎.sup[Ind, IntBoolArity, Leaf.type, [_ <: IntBoolArity[Leaf.type]] =>> Nothing](
-        Leaf, (n: Nothing) => n
+        Leaf, [Branch <: Nothing] => (b: Branch) => b
       )
 
     def intNode[T <: IntBoolTree](v: Int, subtree: T) = 𝕎.sup[Ind, IntBoolArity,
       Node0[Int, Boolean],
       [_ <: IntBoolArity[Node0[Int, Boolean]]] =>> T
-    ](Node0(v), _ => subtree)
+    ](Node0(v), [Branch <: IntBoolArity[Node0[Int, Boolean]]] => (_: Branch) => subtree)
 
     type BoolNode[T0 <: IntBoolTree, T1 <: IntBoolTree] = [b <: Bool] =>> b match
       case false => T0
@@ -118,10 +118,10 @@ object wType:
       [b <: Bool] =>> BoolNode[T0, T1][b]
     ](
       Node1(v),
-      (b: Bool) => (b match
+      [Branch <: IntBoolArity[Node1[Nothing, Boolean]]] => (b: Branch) => (b match
         case false => subtree0
         case true  => subtree1
-        ).asInstanceOf[BoolNode[T0, T1][b.type]]
+        ).asInstanceOf[BoolNode[T0, T1][Branch]]
     )
 
     val tree1 = boolNode(false, intNode(42, emptyLeaf), emptyLeaf)
@@ -131,12 +131,14 @@ object wType:
     val toStr =
       𝕎.rec[Ind, IntBoolArity, String]:
         [j <: Ind, Subtree[_ <: IntBoolArity[j]] <: 𝕎[Ind, IntBoolArity]] =>
-          (nodeType, _, ih) => nodeType match
-            case Leaf => "∅"
-            case Node0(i) => s"$i -> ${ih.asInstanceOf[Unit => String](())}"
-            case Node1(b) =>
-              val rec1 = ih.asInstanceOf[Bool => String]
-              s"$b => (${rec1(false)}, ${rec1(true)})"
+          (nodeType, _, ih) =>
+            // мотив постоянный (Const[String]): домен IH на результат не влияет,
+            // поэтому хватает одного сужения домена на все ветки
+            val rec1 = ih.asInstanceOf[Any => String]
+            nodeType match
+              case Leaf => "∅"
+              case Node0(i) => s"$i -> ${rec1(())}"
+              case Node1(b) => s"$b => (${rec1(false)}, ${rec1(true)})"
 
 
     println(toStr(tree1))
@@ -154,27 +156,32 @@ object wType:
       case 𝕎.sup[Ind, IntBoolArity, Node0[Int, Boolean], sub] => Unit *: Path[sub[Unit]]
 
 
-    val findLeftmostLeaf: ℿ[IntBoolTree, Path] =
-      𝕎.ind1[Ind, IntBoolArity, Path]:
-        [j <: Ind, Subtree[_ <: IntBoolArity[j]] <: IntBoolTree] =>
-          (nodeType, subtrees, ih) => (nodeType match
-            case Leaf => EmptyTuple
+    // Прямой вызов mkInductor1: без обёртки ind1 и без ℿ.
+    // Значение имеет тип Inductor, поэтому к дереву применяем с явным типом аргумента.
+    type PathAlg = 𝒜𝓁ℊ𝒟[Ind, IntBoolArity, IntBoolTree][Path]
 
-            case Node0(_) =>
-              type S[_ <: Unit] <: IntBoolTree
-              val ih0 = ih.asInstanceOf[Unit => Path[S[Unit]]]
-              () *: ih0(())
+    val algPath: PathAlg =
+      [i <: Ind, Subtree[_ <: IntBoolArity[i]] <: IntBoolTree, t <: IntBoolTree] =>
+        nodeType => _ => ih => (nodeType match
+          case Leaf => EmptyTuple
 
-            case Node1(_) =>
-              type S[_ <: Bool] <: IntBoolTree
-              val ihBool = ih.asInstanceOf[(b: Bool) => Path[S[b.type]]]
-              false *: ihBool(false)
-          ).asInstanceOf[Path[𝕎.sup[Ind, IntBoolArity, j, Subtree]]]
+          case Node0(_) =>
+            type S[_ <: Unit] <: IntBoolTree
+            val ih0 = ih.asInstanceOf[Unit => Path[S[Unit]]]
+            () *: ih0(())
+
+          case Node1(_) =>
+            type S[_ <: Bool] <: IntBoolTree
+            val ihBool = ih.asInstanceOf[(b: Bool) => Path[S[b.type]]]
+            false *: ihBool(false)
+        ).asInstanceOf[Path[t]]
+
+    val findLeftmostLeaf = 𝕎.mkInductor1[Ind, IntBoolArity][Path](algPath)
 
     // Типы выводятся АВТОМАТИЧЕСКИ без ручных аннотаций и без предупреждений:
-    val p0 = findLeftmostLeaf(emptyLeaf)
-    val p1 = findLeftmostLeaf(tree1)
-    val p2 = findLeftmostLeaf(tree2)
+    val p0 = findLeftmostLeaf[emptyLeaf.type](emptyLeaf)
+    val p1 = findLeftmostLeaf[tree1.type](tree1)
+    val p2 = findLeftmostLeaf[tree2.type](tree2)
 
     // Статические доказательства того, что компилятор вывел именно эти типы:
 //    summon[p0.type <:< EmptyTuple]
@@ -201,23 +208,26 @@ object wType:
       case (_, size: Int) => size
 
     // 2. Вызов зависимого индуктора 𝕎.ind:
-    val summarize: ℿ[IntBoolTree, NodeSummary] =
-      𝕎.ind1[Ind, IntBoolArity, NodeSummary]:
-        [j <: Ind, Subtree[_ <: IntBoolArity[j]] <: IntBoolTree] =>
-          (nodeType, subtrees, ih) => (nodeType match
-            case Leaf => "∅"
-            case Node0(v) => v + extractMetric(ih)
-            case Node1(b) =>
-              val ihBool = ih.asInstanceOf[Bool => Any]
-              (b, 1 + extractMetric(ihBool(false)) + extractMetric(ihBool(true)))
-          ).asInstanceOf[NodeSummary[𝕎.sup[Ind, IntBoolArity, j, Subtree]]]
+    type SummaryAlg = 𝒜𝓁ℊ𝒟[Ind, IntBoolArity, IntBoolTree][NodeSummary]
+
+    val algSummary: SummaryAlg =
+      [i <: Ind, Subtree[_ <: IntBoolArity[i]] <: IntBoolTree, t <: IntBoolTree] =>
+        nodeType => _ => ih => (nodeType match
+          case Leaf => "∅"
+          case Node0(v) => v + extractMetric(ih)
+          case Node1(b) =>
+            val ihBool = ih.asInstanceOf[Bool => Any]
+            (b, 1 + extractMetric(ihBool(false)) + extractMetric(ihBool(true)))
+        ).asInstanceOf[NodeSummary[t]]
+
+    val summarize = 𝕎.mkInductor1[Ind, IntBoolArity][NodeSummary](algSummary)
 
 
     println(s"========== пути ==========") // ()
     // 3. Проверка редукции match type на конкретных деревьях:
-    val r0 = summarize(emptyLeaf)
-    val r1 = summarize(tree1)
-    val r2 = summarize(tree2)
+    val r0 = summarize[emptyLeaf.type](emptyLeaf)
+    val r1 = summarize[tree1.type](tree1)
+    val r2 = summarize[tree2.type](tree2)
 
     println(s"r0 = $r0") // ∅
     println(s"r1 = $r1") // (false,2)
@@ -245,8 +255,8 @@ object wType:
       case 𝕎.sup[_, _, _, p] => p[Unit] & ℕ
 
     object ℕ:
-      val zero: NatZero = 𝕎.sup(false, _.asInstanceOf[Nothing])
-      def succ[P <: ℕ](p: P): NatSucc[P] = 𝕎.sup(true, _ => p)
+      val zero: NatZero = 𝕎.sup(false, [Branch <: Nothing] => (b: Branch) => b)
+      def succ[P <: ℕ](p: P): NatSucc[P] = 𝕎.sup(true, [Branch <: NatArity[true]] => (_: Branch) => p)
 
       def ind[R[_ <: ℕ]](
         default: R[NatZero],
