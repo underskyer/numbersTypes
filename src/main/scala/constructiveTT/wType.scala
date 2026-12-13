@@ -16,15 +16,12 @@ object wType:
 
 
     def ind[I, B[_ <: I]]: Inductor[I, B, 𝕎[I, B]] =
-
       [R[_ <: 𝕎[I, B]]] => alg =>
-        def go[tt <: 𝕎[I, B]](w: tt): R[tt] =
+        def go[tt <: 𝕎[I, B]](w: tt): R[tt] = w match
           // в паттерне кейса теряется граница индекса, поэтому сужаем до I;
-          // стирание типов делает приведение безопасным
-          val 𝕎.sup(nodeType, subtrees) = w.asInstanceOf[𝕎.sup[I, B, I, Const[𝕎[I, B]]]]
-          val ih = (b: B[I]) => go(subtrees(b))
-          alg[I, Const[𝕎[I, B]], tt](nodeType)(subtrees)(ih)
-
+          // стирание типов ↓ делает приведение безопасным
+          case 𝕎.sup[I, B, I, Const[𝕎[I, B]]](nodeType, subtrees) =>
+            alg[I, Const[𝕎[I, B]], tt](nodeType)(subtrees)((b: B[I]) => go(subtrees(b)))
         w => go[w.type](w)
 
 
