@@ -1,32 +1,30 @@
 package constructiveTT
 
-import constructiveTT.inductor.{InductionHypothesis, Inductor, 𝒜𝓁ℊ𝒟}
+import constructiveTT.inductor.{Inductor, 𝒜𝓁ℊ𝒟}
 import piTypes.ℿ
 
 object wType:
 
   sealed trait 𝕎[I, B[_ <: I]]:
-    type NodeType <: I
-    type Subtrees[_ <: B[NodeType]] <: 𝕎[I, B]
-    def nodeType: NodeType
-    def subtrees: ℿ[B[NodeType], Subtrees]
+    def ind[R[_ <: 𝕎[I, B]], tt >: this.type <: 𝕎[I, B]](
+      alg: 𝒜𝓁ℊ𝒟[I, B, 𝕎[I, B]][R]
+    ): R[tt]
 
   object 𝕎:
     final case class sup[J, Br[_ <: J], j <: J, Subtree[_ <: Br[j]] <: 𝕎[J, Br]](
       nodeType: j,
       subtrees: ℿ[Br[j], Subtree]
     ) extends 𝕎[J, Br]:
-      type NodeType = j
-      type Subtrees[t <: Br[NodeType]] = Subtree[t]
+      def ind[R[_ <: 𝕎[J, Br]], tt >: this.type <: 𝕎[J, Br]](
+        alg: 𝒜𝓁ℊ𝒟[J, Br, 𝕎[J, Br]][R]
+      ): R[tt] =
+        val ih = (b: Br[j]) => subtrees(b).ind(alg)
+        alg[j, Subtree, tt](nodeType)(subtrees)(ih)
 
     def rec[I, B[_ <: I], R] = ind[I, B][Const[R]]
 
     def ind[I, B[_ <: I]]: Inductor[I, B, 𝕎[I, B]] =
-      [R[_ <: 𝕎[I, B]]] => alg =>
-        def go[tt <: 𝕎[I, B]](w: tt): R[tt] =
-          val ih = (b: B[w.NodeType]) => go(w.subtrees(b))
-          alg[w.NodeType, w.Subtrees, tt](w.nodeType)(w.subtrees)(ih)
-        w => go[w.type](w)
+      [R[_ <: 𝕎[I, B]]] => alg => w => w.ind(alg)
 
 
   object test:
