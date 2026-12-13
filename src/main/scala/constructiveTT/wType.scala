@@ -5,26 +5,27 @@ import piTypes.ℿ
 
 object wType:
 
-  sealed trait 𝕎[I, B[_ <: I]]:
-    def ind[R[_ <: 𝕎[I, B]], tt >: this.type <: 𝕎[I, B]](
-      alg: 𝒜𝓁ℊ𝒟[I, B, 𝕎[I, B]][R]
-    ): R[tt]
-
-  object 𝕎:
-    final case class sup[J, Br[_ <: J], j <: J, Subtree[_ <: Br[j]] <: 𝕎[J, Br]](
+  enum 𝕎[I, B[_ <: I]]:
+    case sup[J, Br[_ <: J], j <: J, Subtree[_ <: Br[j]] <: 𝕎[J, Br]](
       nodeType: j,
       subtrees: ℿ[Br[j], Subtree]
-    ) extends 𝕎[J, Br]:
-      def ind[R[_ <: 𝕎[J, Br]], tt >: this.type <: 𝕎[J, Br]](
-        alg: 𝒜𝓁ℊ𝒟[J, Br, 𝕎[J, Br]][R]
-      ): R[tt] =
-        val ih = (b: Br[j]) => subtrees(b).ind(alg)
-        alg[j, Subtree, tt](nodeType)(subtrees)(ih)
+    ) extends 𝕎[J, Br]
 
+  object 𝕎:
     def rec[I, B[_ <: I], R] = ind[I, B][Const[R]]
 
+
     def ind[I, B[_ <: I]]: Inductor[I, B, 𝕎[I, B]] =
-      [R[_ <: 𝕎[I, B]]] => alg => w => w.ind(alg)
+
+      [R[_ <: 𝕎[I, B]]] => alg =>
+        def go[tt <: 𝕎[I, B]](w: tt): R[tt] =
+          // в паттерне кейса теряется граница индекса, поэтому сужаем до I;
+          // стирание типов делает приведение безопасным
+          val 𝕎.sup(nodeType, subtrees) = w.asInstanceOf[𝕎.sup[I, B, I, Const[𝕎[I, B]]]]
+          val ih = (b: B[I]) => go(subtrees(b))
+          alg[I, Const[𝕎[I, B]], tt](nodeType)(subtrees)(ih)
+
+        w => go[w.type](w)
 
 
   object test:
