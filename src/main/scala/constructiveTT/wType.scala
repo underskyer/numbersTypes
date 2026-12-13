@@ -22,19 +22,16 @@ object wType:
     def rec[I, B[_ <: I], R] = ind[I, B][Const[R]]
 
     def ind[I, B[_ <: I]]: Inductor[I, B, 𝕎[I, B]] =
-      [R[_ <: 𝕎[I, B]]] => (alg: 𝒜𝓁ℊ𝒟[I, B, 𝕎[I, B]][R]) =>
+      [R[_ <: 𝕎[I, B]]] => alg =>
         def go[tt <: 𝕎[I, B]](w: tt): R[tt] =
-          val ih: InductionHypothesis[I, B, 𝕎[I, B]][w.NodeType, w.Subtrees][R] =
-            (b: B[w.NodeType]) => go[w.Subtrees[b.type]](w.subtrees(b))
+          val ih = (b: B[w.NodeType]) => go(w.subtrees(b))
           alg[w.NodeType, w.Subtrees, tt](w.nodeType)(w.subtrees)(ih)
-        (w: 𝕎[I, B]) => go[w.type](w)
+        w => go[w.type](w)
 
-
-  end 𝕎
 
   object test:
 
-    type Bool = Boolean & Singleton
+    type Bool = 𝔹
 
     enum TreeIndex[+A, +B]:
       case Leaf extends TreeIndex[Nothing, Nothing]
@@ -46,23 +43,23 @@ object wType:
 
     type TreeArity[A, B] = [I <: TreeIndex[A, B]] =>> I match
       case TreeIndex.Leaf.type => Nothing
-      case Node0[A, B] => Unit
-      case Node1[A, B] => Bool
+      case Node0[_, _] => Unit
+      case Node1[_, _] => Bool
 
     type Tree[A, B] = 𝕎[TreeIndex[A, B], TreeArity[A, B]]
 
     type IntBoolTree = Tree[Int, Boolean]
     type IntBoolArity = TreeArity[Int, Boolean]
 
-    val emptyLeaf: 𝕎.sup[Ind, IntBoolArity, TreeIndex.Leaf.type, [_ <: IntBoolArity[TreeIndex.Leaf.type]] =>> Nothing] =
-      𝕎.sup[Ind, IntBoolArity, TreeIndex.Leaf.type, [_ <: IntBoolArity[TreeIndex.Leaf.type]] =>> Nothing](
-        Leaf, (b: Nothing) => b
+    val emptyLeaf =
+      𝕎.sup[Ind, IntBoolArity, TreeIndex.Leaf.type, Const[Nothing]](
+        Leaf, b => b
       )
 
     def intNode[T <: IntBoolTree](v: Int, subtree: T) = 𝕎.sup[Ind, IntBoolArity,
       Node0[Int, Boolean],
-      [_ <: IntBoolArity[Node0[Int, Boolean]]] =>> T
-    ](Node0(v), (b: Unit) => subtree)
+      Const[T]
+    ](Node0(v), _ => subtree)
 
     type BoolNode[T0 <: IntBoolTree, T1 <: IntBoolTree] = [b <: Bool] =>> b match
       case false => T0
@@ -70,13 +67,13 @@ object wType:
 
     def boolNode[T0 <: IntBoolTree, T1 <: IntBoolTree](v: Boolean, subtree0: T0, subtree1: T1) = 𝕎.sup[Ind, IntBoolArity,
       Node1[Nothing, Boolean],
-      [b <: Bool] =>> BoolNode[T0, T1][b]
+      BoolNode[T0, T1]
     ](
       Node1(v),
-      (b: Bool) => (b match
+      b => (b match
         case false => subtree0
         case true  => subtree1
-        ).asInstanceOf[BoolNode[T0, T1][b.type]]
+      ).asInstanceOf[BoolNode[T0, T1][b.type]]
     )
 
     val tree1 = boolNode(false, intNode(42, emptyLeaf), emptyLeaf)
@@ -113,9 +110,7 @@ object wType:
 
     // Прямой вызов mkInductor1: без обёртки ind1 и без ℿ.
     // Значение имеет тип Inductor, поэтому к дереву применяем с явным типом аргумента.
-    type PathAlg = 𝒜𝓁ℊ𝒟[Ind, IntBoolArity, IntBoolTree][Path]
-
-    val algPath: PathAlg =
+    val algPath: 𝒜𝓁ℊ𝒟[Ind, IntBoolArity, IntBoolTree][Path] =
       [i <: Ind, Subtree[_ <: IntBoolArity[i]] <: IntBoolTree, t <: IntBoolTree] =>
         nodeType => _ => ih => (nodeType match
           case Leaf => EmptyTuple
@@ -143,7 +138,7 @@ object wType:
 //    summon[p1.type <:< (Boolean, Unit)]
 //    summon[p2.type <:< (Unit, Boolean)]
 
-    println(s"========== пути ==========") // ()
+    println("========== пути ==========") // ()
     println(s"p0 = $p0") // ()
     println(s"p1 = $p1") // (false,())
     println(s"p2 = $p2") // ((),false)
@@ -163,9 +158,7 @@ object wType:
       case (_, size: Int) => size
 
     // 2. Вызов зависимого индуктора 𝕎.ind:
-    type SummaryAlg = 𝒜𝓁ℊ𝒟[Ind, IntBoolArity, IntBoolTree][NodeSummary]
-
-    val algSummary: SummaryAlg =
+    val algSummary: 𝒜𝓁ℊ𝒟[Ind, IntBoolArity, IntBoolTree][NodeSummary] =
       [i <: Ind, Subtree[_ <: IntBoolArity[i]] <: IntBoolTree, t <: IntBoolTree] =>
         nodeType => _ => ih => (nodeType match
           case Leaf => "∅"
@@ -178,7 +171,7 @@ object wType:
     val summarize = 𝕎.ind[Ind, IntBoolArity][NodeSummary](algSummary)
 
 
-    println(s"========== пути ==========") // ()
+    println("========== пути ==========") // ()
     // 3. Проверка редукции match type на конкретных деревьях:
     val r0 = summarize(emptyLeaf)
     val r1 = summarize(tree1)
@@ -187,10 +180,6 @@ object wType:
     println(s"r0 = $r0") // ∅
     println(s"r1 = $r1") // (false,2)
     println(s"r2 = $r2") // 43
-
-  end test
-
-
 
   object testNat:
 
@@ -204,14 +193,9 @@ object wType:
 //      𝕎.sup[𝔹, NatArity, false, Const[Nothing]]
     type NatSucc[P <: ℕ] = 𝕎.sup[𝔹, NatArity, true, Const[P]]
 
-    type NatPrev[N <: ℕ] <: ℕ = N match
-      //case 𝕎.sup[𝔹, NatArity, false, _] => Nothing
-      //case 𝕎.sup[𝔹, NatArity, true, p] => p[NatArity[true]] & ℕ
-      case 𝕎.sup[_, _, _, p] => p[Unit] & ℕ
-
     object ℕ:
-      val zero: NatZero = 𝕎.sup(false, (b: Nothing) => b)
-      def succ[P <: ℕ](p: P): NatSucc[P] = 𝕎.sup(true, (_: Unit) => p)
+      val zero: NatZero = 𝕎.sup(false, b => b)
+      def succ[P <: ℕ](p: P): NatSucc[P] = 𝕎.sup(true, _ => p)
 
       def ind[R[_ <: ℕ]](
         default: R[NatZero],
@@ -226,8 +210,7 @@ object wType:
                 val prevIh  = ih.asInstanceOf[Unit => R[prev.type]](())
                 next(prev)(prevIh)
             ).asInstanceOf[R[t]]
-        val induct = 𝕎.ind[𝔹, NatArity][R](alg)
-        induct
+        𝕎.ind[𝔹, NatArity][R](alg)
 
     type TupleFamily[I <: ℕ] <: Tuple = I match
       case 𝕎.sup[𝔹, NatArity, false, _] => EmptyTuple
@@ -235,7 +218,7 @@ object wType:
 
     val n0 = ℕ.zero
     val n1 = ℕ.succ(n0)
-    val n2: NatSucc[NatSucc[NatZero]] = ℕ.succ(n1)
+    val n2 = ℕ.succ(n1)
     val n3 = ℕ.succ(n2)
     val n4 = ℕ.succ(n3)
     val n5 = ℕ.succ(n4)
