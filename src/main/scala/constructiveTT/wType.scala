@@ -31,10 +31,8 @@ object wType:
     def ind[I, B[_ <: I]]: Inductor[I, B] =
       [R[_ <: 𝕎[I, B]]] => alg =>
         def go[tt <: 𝕎[I, B]](w: tt): R[tt] = w match
-          case 𝕎.sup(nodeType, subtrees) =>
-            // индекс узла j$1 и семейство St$1 в паттерне не связаны с tt статически:
-            // стирание типов ↓ делает приведение безопасным
-            alg(nodeType)(subtrees)((b) => go(subtrees(b)))
+          case 𝕎.sup(nodeType, subtrees) => // связь nodeType и subtrees теряется
+            alg(nodeType)(subtrees)(b => go(subtrees(b))) // не выводится, что tt = 𝕎.sup[I, B, j$1, St$1]
               .asInstanceOf[R[tt]]
         w => go[w.type](w)
 
@@ -125,19 +123,15 @@ object wType:
     // Значение имеет тип Inductor, поэтому к дереву применяем с явным типом аргумента.
     val algPath: 𝕎.𝒜𝓁ℊ𝒟[Ind, IntBoolArity][Path] =
       [i <: Ind, St[_ <: IntBoolArity[i]] <: IntBoolTree] =>
-        nodeType => _ => ih => (nodeType match
-          case Leaf => EmptyTuple
-
-          case Node0(_) =>
-            type S[_ <: Unit] <: IntBoolTree
-            val ih0 = ih.asInstanceOf[Unit => Path[S[Unit]]]
-            () *: ih0(())
-
-          case Node1(_) =>
-            type S[_ <: Bool] <: IntBoolTree
-            val ihBool = ih.asInstanceOf[(b: Bool) => Path[S[b.type]]]
-            false *: ihBool(false)
-        ).asInstanceOf[Path[𝕎.sup[Ind, IntBoolArity, i, St]]]
+        nodeType => _ => ih =>
+          // при абстрактном i домен IH не сводится к Unit/Bool, поэтому берём его как Any => Tuple;
+          // форма пути (() или false в голове) задаётся ветками nodeType
+          val ihAny = ih.asInstanceOf[Any => Tuple]
+          (nodeType match
+            case Leaf => EmptyTuple
+            case Node0(_) => () *: ihAny(())
+            case Node1(_) => false *: ihAny(false)
+          ).asInstanceOf[Path[𝕎.sup[Ind, IntBoolArity, i, St]]]
 
     val findLeftmostLeaf = 𝕎.ind[Ind, IntBoolArity][Path](algPath)
 
@@ -173,13 +167,13 @@ object wType:
     // 2. Вызов зависимого индуктора 𝕎.ind:
     val algSummary: 𝕎.𝒜𝓁ℊ𝒟[Ind, IntBoolArity][NodeSummary] =
       [i <: Ind, St[_ <: IntBoolArity[i]] <: IntBoolTree] =>
-        nodeType => _ => ih => (nodeType match
-          case Leaf => "∅"
-          case Node0(v) => v + extractMetric(ih.asInstanceOf[Unit => Any](()))
-          case Node1(b) =>
-            val ihBool = ih.asInstanceOf[Bool => Any]
-            (b, 1 + extractMetric(ihBool(false)) + extractMetric(ihBool(true)))
-        ).asInstanceOf[NodeSummary[𝕎.sup[Ind, IntBoolArity, i, St]]]
+        nodeType => _ => ih =>
+          val ihAny = ih.asInstanceOf[Any => Any]
+          (nodeType match
+            case Leaf => "∅"
+            case Node0(v) => v + extractMetric(ihAny(()))
+            case Node1(b) => (b, 1 + extractMetric(ihAny(false)) + extractMetric(ihAny(true)))
+          ).asInstanceOf[NodeSummary[𝕎.sup[Ind, IntBoolArity, i, St]]]
 
     val summarize = 𝕎.ind[Ind, IntBoolArity][NodeSummary](algSummary)
 
