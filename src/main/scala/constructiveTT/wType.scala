@@ -1,6 +1,5 @@
 package constructiveTT
 
-import constructiveTT.inductor.{Inductor, 𝒜𝓁ℊ𝒟}
 import piTypes.ℿ
 
 object wType:
@@ -12,17 +11,34 @@ object wType:
     ) extends 𝕎[J, Br]
 
   object 𝕎:
-    def rec[I, B[_ <: I], R] = ind[I, B][Const[R]]
 
+    // гипотеза индукции: для каждой ветки b — мотив на её поддереве St[b]
+    type InductionHypothesis[I, B[_ <: I], R[_ <: 𝕎[I, B]]] =
+      [i <: I, St[_ <: B[i]] <: 𝕎[I, B]] =>>
+        ℿ[B[i], [b <: B[i]] =>> R[St[b]]]
 
-    def ind[I, B[_ <: I]]: Inductor[I, B, 𝕎[I, B]] =
+    // алгебра строит мотив на самом узле 𝕎.sup[I, B, i, St], а не на поддереве:
+    // именно это и делает индукцию зависимой от формы узла
+    type 𝒜𝓁ℊ𝒟[I, B[_ <: I]] = [R[_ <: 𝕎[I, B]]] =>>
+      [i <: I, St[_ <: B[i]] <: 𝕎[I, B]] =>
+        i => ℿ[B[i], St] =>
+        InductionHypothesis[I, B, R][i, St] =>
+        R[𝕎.sup[I, B, i, St]]
+
+    type Inductor[I, B[_ <: I]] =
+      [R[_ <: 𝕎[I, B]]] => 𝒜𝓁ℊ𝒟[I, B][R] => ℿ[𝕎[I, B], R]
+
+    def ind[I, B[_ <: I]]: Inductor[I, B] =
       [R[_ <: 𝕎[I, B]]] => alg =>
         def go[tt <: 𝕎[I, B]](w: tt): R[tt] = w match
-          // в паттерне кейса теряется граница индекса, поэтому сужаем до I;
-          // стирание типов ↓ делает приведение безопасным
-          case 𝕎.sup[I, B, I, Const[𝕎[I, B]]](nodeType, subtrees) =>
-            alg[I, Const[𝕎[I, B]], tt](nodeType)(subtrees)((b: B[I]) => go(subtrees(b)))
+          case 𝕎.sup(nodeType, subtrees) =>
+            // индекс узла j$1 и семейство St$1 в паттерне не связаны с tt статически:
+            // стирание типов ↓ делает приведение безопасным
+            alg(nodeType)(subtrees)((b) => go(subtrees(b)))
+              .asInstanceOf[R[tt]]
         w => go[w.type](w)
+
+    def rec[I, B[_ <: I], R] = ind[I, B][Const[R]]
 
 
   object test:
@@ -76,17 +92,18 @@ object wType:
     val tree2 = intNode(42, boolNode(false, emptyLeaf, emptyLeaf))
     val tree3 = intNode(43, boolNode(true, emptyLeaf, emptyLeaf))
 
-    val toStr =
-      𝕎.rec[Ind, IntBoolArity, String]:
-        [i <: Ind, Subtree[_ <: IntBoolArity[i]] <: IntBoolTree, t <: IntBoolTree] =>
-          nodeType => _ => ih =>
-            // мотив постоянный (Const[String]): домен IH на результат не влияет,
-            // поэтому хватает одного сужения домена на все ветки
-            val rec1 = ih.asInstanceOf[Any => String]
-            nodeType match
-              case Leaf => "∅"
-              case Node0(i) => s"$i -> ${rec1(())}"
-              case Node1(b) => s"$b => (${rec1(false)}, ${rec1(true)})"
+    val algToStr: 𝕎.𝒜𝓁ℊ𝒟[Ind, IntBoolArity][Const[String]] =
+      [i <: Ind, St[_ <: IntBoolArity[i]] <: IntBoolTree] =>
+        nodeType => _ => ih =>
+          // мотив постоянный (Const[String]): домен IH на результат не влияет,
+          // поэтому хватает одного сужения домена на все ветки
+          val rec1 = ih.asInstanceOf[Any => String]
+          nodeType match
+            case Leaf => "∅"
+            case Node0(i) => s"$i -> ${rec1(())}"
+            case Node1(b) => s"$b => (${rec1(false)}, ${rec1(true)})"
+
+    val toStr = 𝕎.rec[Ind, IntBoolArity, String](algToStr)
 
 
     println(toStr(tree1))
@@ -106,8 +123,8 @@ object wType:
 
     // Прямой вызов mkInductor1: без обёртки ind1 и без ℿ.
     // Значение имеет тип Inductor, поэтому к дереву применяем с явным типом аргумента.
-    val algPath: 𝒜𝓁ℊ𝒟[Ind, IntBoolArity, IntBoolTree][Path] =
-      [i <: Ind, Subtree[_ <: IntBoolArity[i]] <: IntBoolTree, t <: IntBoolTree] =>
+    val algPath: 𝕎.𝒜𝓁ℊ𝒟[Ind, IntBoolArity][Path] =
+      [i <: Ind, St[_ <: IntBoolArity[i]] <: IntBoolTree] =>
         nodeType => _ => ih => (nodeType match
           case Leaf => EmptyTuple
 
@@ -120,7 +137,7 @@ object wType:
             type S[_ <: Bool] <: IntBoolTree
             val ihBool = ih.asInstanceOf[(b: Bool) => Path[S[b.type]]]
             false *: ihBool(false)
-        ).asInstanceOf[Path[t]]
+        ).asInstanceOf[Path[𝕎.sup[Ind, IntBoolArity, i, St]]]
 
     val findLeftmostLeaf = 𝕎.ind[Ind, IntBoolArity][Path](algPath)
 
@@ -154,15 +171,15 @@ object wType:
       case (_, size: Int) => size
 
     // 2. Вызов зависимого индуктора 𝕎.ind:
-    val algSummary: 𝒜𝓁ℊ𝒟[Ind, IntBoolArity, IntBoolTree][NodeSummary] =
-      [i <: Ind, Subtree[_ <: IntBoolArity[i]] <: IntBoolTree, t <: IntBoolTree] =>
+    val algSummary: 𝕎.𝒜𝓁ℊ𝒟[Ind, IntBoolArity][NodeSummary] =
+      [i <: Ind, St[_ <: IntBoolArity[i]] <: IntBoolTree] =>
         nodeType => _ => ih => (nodeType match
           case Leaf => "∅"
           case Node0(v) => v + extractMetric(ih.asInstanceOf[Unit => Any](()))
           case Node1(b) =>
             val ihBool = ih.asInstanceOf[Bool => Any]
             (b, 1 + extractMetric(ihBool(false)) + extractMetric(ihBool(true)))
-        ).asInstanceOf[NodeSummary[t]]
+        ).asInstanceOf[NodeSummary[𝕎.sup[Ind, IntBoolArity, i, St]]]
 
     val summarize = 𝕎.ind[Ind, IntBoolArity][NodeSummary](algSummary)
 
@@ -197,15 +214,15 @@ object wType:
         default: R[NatZero],
         next: (n: ℕ) => R[n.type] => R[NatSucc[n.type]]
       ): ℿ[ℕ, R] =
-        val alg: 𝒜𝓁ℊ𝒟[𝔹, NatArity, ℕ][R] =
-          [i <: 𝔹, Subtree[_ <: NatArity[i]] <: ℕ, t <: ℕ] =>
+        val alg: 𝕎.𝒜𝓁ℊ𝒟[𝔹, NatArity][R] =
+          [i <: 𝔹, St[_ <: NatArity[i]] <: ℕ] =>
             nodeType => subtrees => ih => (nodeType match
               case false => default
               case true =>
                 val prev = subtrees.asInstanceOf[Unit => ℕ](())
                 val prevIh  = ih.asInstanceOf[Unit => R[prev.type]](())
                 next(prev)(prevIh)
-            ).asInstanceOf[R[t]]
+            ).asInstanceOf[R[𝕎.sup[𝔹, NatArity, i, St]]]
         𝕎.ind[𝔹, NatArity][R](alg)
 
     type TupleFamily[I <: ℕ] <: Tuple = I match
