@@ -1,5 +1,5 @@
 import numberTypes.*
-import constructiveTT.{bTree, chirchNatural, natural, piTypes, sigmaTypes, vec, wType}
+import constructiveTT.*
 import numberTypes.natual.*
 
 @main
@@ -29,6 +29,7 @@ def main() =
   wType.test
   wType.testNat
 
+  recursor.test
 
   //identityType.test
   //identityType.s1.test
