@@ -10,6 +10,11 @@ object recursor:
 
   type Recursor[In[+_], T] = 𝒜𝓁ℊ[In] ~> (T => *)
 
+  def rec_μ[F[+_]: Functor]: Recursor[F, μ[F]] =
+    [R] => alg => _[R](alg)
+  
+  def rec_Fix[F[+_]: Functor as F]: Recursor[F, Fix[F]] =
+    [R] => alg => fix => alg(F(rec_Fix(alg))(fix.unfix))
 
   object test:
 

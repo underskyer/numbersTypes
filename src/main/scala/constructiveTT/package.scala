@@ -22,8 +22,10 @@ type Pair[A, B] = [R <: 𝔹] =>> R match
   case true => B
 
 
-type μ[F[_]] = 𝒜𝓁ℊ[F] ~> Id
-def cata[F[_]]: 𝒜𝓁ℊ[F] ~> (μ[F] => *) = [A] => alg => _(alg)
+type μ[F[+_]] = Functor[F] ?=> 𝒜𝓁ℊ[F] ~> Id
+def cata[F[+_]]: Functor[F] ?=> 𝒜𝓁ℊ[F] ~> (μ[F] => *) = [A] => alg => _(alg)
+def inμ[F[+_]: Functor as F]: 𝒜𝓁ℊ[F][μ[F]] =
+  fa => [A] => alg => alg(F[μ[F], A](_(alg))(fa))
 
 case class Fix[F[_]](unfix: F[Fix[F]])
 

@@ -4,6 +4,10 @@ object chirchNatural:
 
   type NatFunctor[A] = Zero + Succ[A]
 
+  given natFunctor: Functor[NatFunctor] = [A, B] => f =>
+    case Left(z)        => Left(z)
+    case Right(Succ(a)) => Right(Succ(f(a)))
+
   type Nat = μ[NatFunctor]
 
   val zero: Nat            = [A] => alg => alg(Left(Zero))
@@ -27,7 +31,7 @@ object chirchNatural:
         (nextLong, currentFact * nextLong)
     ).andThen(_.result)
 
-    summon[Nat =:= ([A] => (Zero Either Succ[A] => A) => A)]
+    summon[Nat =:= (Functor[NatFunctor] ?=> [A] => (Zero Either Succ[A] => A) => A)]
 
     val five: Nat = succ(succ(succ(succ(succ(zero)))))
 

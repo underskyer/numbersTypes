@@ -4,9 +4,9 @@ object numbers:
 
   object Zero
   type Zero = Zero.type
-  case class Succ[A]()
+  case class Succ[+A]()
 
-  type Countable[A] = Zero + Succ[A]
+  type Countable[+A] = Zero + Succ[A]
   type Nat = μ[Countable]
 
   opaque type Sum[A] = A × A
