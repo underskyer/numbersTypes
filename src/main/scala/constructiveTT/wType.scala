@@ -41,8 +41,6 @@ object wType:
 
   object test:
 
-    type Bool = 𝔹
-
     enum TreeIndex[+A, +B]:
       case Leaf extends TreeIndex[Nothing, Nothing]
       case Node0(a: A)
@@ -54,7 +52,7 @@ object wType:
     type TreeArity[A, B] = [I <: TreeIndex[A, B]] =>> I match
       case TreeIndex.Leaf.type => Nothing
       case Node0[_, _] => Unit
-      case Node1[_, _] => Bool
+      case Node1[_, _] => 𝔹
 
     type Tree[A, B] = 𝕎[TreeIndex[A, B], TreeArity[A, B]]
 
@@ -71,7 +69,7 @@ object wType:
       Const[T]
     ](Node0(v), _ => subtree)
 
-    type BoolNode[T0 <: IntBoolTree, T1 <: IntBoolTree] = [b <: Bool] =>> b match
+    type BoolNode[T0 <: IntBoolTree, T1 <: IntBoolTree] = [b <: 𝔹] =>> b match
       case false => T0
       case true  => T1
 
@@ -115,8 +113,8 @@ object wType:
     // это только путь - последовательность выбора веток в узлах
     type Path[w <: IntBoolTree] <: Tuple = w match
       case 𝕎.sup[Ind, IntBoolArity, TreeIndex.Leaf.type, sub] => EmptyTuple
-      case 𝕎.sup[Ind, IntBoolArity, Node1[Nothing, Boolean], sub] => Boolean *: Path[sub[false]]
       case 𝕎.sup[Ind, IntBoolArity, Node0[Int, Boolean], sub] => Unit *: Path[sub[Unit]]
+      case 𝕎.sup[Ind, IntBoolArity, Node1[Nothing, Boolean], sub] => Boolean *: Path[sub[false]]
 
 
     // Прямой вызов mkInductor1: без обёртки ind1 и без ℿ.
@@ -124,7 +122,7 @@ object wType:
     val algPath: 𝕎.𝒜𝓁ℊ𝒟[Ind, IntBoolArity][Path] =
       [i <: Ind, St[_ <: IntBoolArity[i]] <: IntBoolTree] =>
         nodeType => _ => ih =>
-          // при абстрактном i домен IH не сводится к Unit/Bool, поэтому берём его как Any => Tuple;
+          // при абстрактном i домен IH не сводится к Unit/𝔹, поэтому берём его как Any => Tuple;
           // форма пути (() или false в голове) задаётся ветками nodeType
           val ihAny = ih.asInstanceOf[Any => Tuple]
           (nodeType match
