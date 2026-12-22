@@ -235,8 +235,6 @@ object wType:
     type ℕ = 𝕎[𝔹, NatArity]
 
     type NatZero = 𝕎.sup[𝔹, NatArity, false, Const[Nothing]]
-//    opaque type NatZero <: 𝕎.sup[𝔹, NatArity, false, Const[Nothing]] =
-//      𝕎.sup[𝔹, NatArity, false, Const[Nothing]]
     type NatSucc[P <: ℕ] = 𝕎.sup[𝔹, NatArity, true, Const[P]]
 
     object ℕ:
@@ -262,15 +260,7 @@ object wType:
       case 𝕎.sup[𝔹, NatArity, false, _] => EmptyTuple
       case 𝕎.sup[𝔹, NatArity, true, p] => Int *: TupleFamily[p[NatArity[true]]]
 
-    val n0 = ℕ.zero
-    val n1 = ℕ.succ(n0)
-    val n2 = ℕ.succ(n1)
-    val n3 = ℕ.succ(n2)
-    val n4 = ℕ.succ(n3)
-    val n5 = ℕ.succ(n4)
-    val n6 = ℕ.succ(n5)
-
-    type FibState[N <: ℕ] = (Int, Int, TupleFamily[N])
+    type FibState[N <: ℕ] = (a: Int, b: Int, res: TupleFamily[N])
 
     val fibInductor = ℕ.ind[FibState](
       default = (0, 1, EmptyTuple).asInstanceOf[FibState[NatZero]],
@@ -278,14 +268,23 @@ object wType:
         case (a, b, tup) => (b, a + b, b *: tup).asInstanceOf[FibState[NatSucc[prev.type]]]
     )
 
+
+    val n0 = ℕ.zero
+    val n1 = ℕ.succ(n0)
+    val n2 = ℕ.succ(n1)
+    val n3 = ℕ.succ(n2)
+    val n4 = ℕ.succ(n3)
+    val n5 = ℕ.succ(n4)
+    val n6 = ℕ.succ(ℕ.succ(ℕ.succ(ℕ.succ(ℕ.succ(ℕ.succ(ℕ.zero))))))
+
     println("--- Числа Фибоначчи ---")
-    println(s"f0 = ${fibInductor(n0)._3}") // ()
-    println(s"f1 = ${fibInductor(n1)._3}") // (1)
-    println(s"f2 = ${fibInductor(n2)._3}") // (1, 1)
-    println(s"f3 = ${fibInductor(n3)._3}") // (1, 1, 2)
-    println(s"f4 = ${fibInductor(n4: ℕ)._3}") // (1, 1, 2, 3)
-    println(s"f5 = ${fibInductor(n5: ℕ)._3}") // (1, 1, 2, 3, 5)
-    println(s"f6 = ${fibInductor(n6: ℕ)._3}") // (1, 1, 2, 3, 5, 8)
+    println(s"f0 = ${fibInductor(n0).res}") // ()
+    println(s"f1 = ${fibInductor(n1).res}") // (1)
+    println(s"f2 = ${fibInductor(n2).res}") // (1, 1)
+    println(s"f3 = ${fibInductor(n3).res}") // (1, 1, 2)
+    println(s"f4 = ${fibInductor(n4: ℕ).res}") // (1, 1, 2, 3)
+    println(s"f5 = ${fibInductor(n5: ℕ).res}") // (1, 1, 2, 3, 5)
+    println(s"f6 = ${fibInductor(n6: ℕ).res}") // (1, 1, 2, 3, 5, 8)
 
     println("==================================================")
 
