@@ -213,7 +213,7 @@ object wType:
               b *: (left ++ right)
           ).asInstanceOf[TreeValues[𝕎.sup[Ind, TreeArity, i, St]]]
 
-    val collectValues = 𝕎.ind[Ind, TreeArity][TreeValues](algValues)
+    val collectValues: ℿ[IntBoolTree, TreeValues] = 𝕎.ind[Ind, TreeArity][TreeValues](algValues)
 
     // дерево с непустыми левой и правой ветвями — проверяет конкатенацию кортежей
     val tree4: N1[N0[L], N1[L, L]] =
