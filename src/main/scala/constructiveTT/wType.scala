@@ -175,7 +175,7 @@ object wType:
     val summarize = 𝕎.ind[Ind, TreeArity][NodeSummary](algSummary)
 
 
-    println("========== пути ==========") // ()
+    println("========== NodeSummary ==========") // ()
     // 3. Проверка редукции match type на конкретных деревьях:
     val r0 = summarize(emptyLeaf)
     val r1 = summarize(tree1)
@@ -200,13 +200,16 @@ object wType:
     val algValues: 𝒜𝓁ℊ𝒟[Ind, TreeArity][TreeValues] =
       [i <: Ind, St[_ <: TreeArity[i]] <: IntBoolTree] =>
         nodeType => _ => ih =>
-          val ihAny = ih.asInstanceOf[Any => Tuple]
+          // привязка n0/n1 даёт синглтоны: TreeArity[n.type] сводится к арности ветки
           (nodeType match
             case Leaf => EmptyTuple
-            case Node0(v) => v *: ihAny(())
-            case Node1(b) =>
-              val left  = ihAny(false)
-              val right = ihAny(true)
+            case n0 @ Node0(v) =>
+              val rec = ih.asInstanceOf[(b: TreeArity[n0.type]) => Tuple]
+              v *: rec(())
+            case n1 @ Node1(b) =>
+              val rec = ih.asInstanceOf[(b: TreeArity[n1.type]) => Tuple]
+              val left  = rec(false)
+              val right = rec(true)
               b *: (left ++ right)
           ).asInstanceOf[TreeValues[𝕎.sup[Ind, TreeArity, i, St]]]
 
