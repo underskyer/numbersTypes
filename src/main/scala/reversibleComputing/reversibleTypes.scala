@@ -1,5 +1,7 @@
 package reversibleComputing
 
+import constructiveTT.*
+
 import scala.annotation.tailrec
 
 
@@ -55,6 +57,10 @@ object reversibleTypes:
   // Значение типа -B — это продолжение (канал возврата), которое принимает B и прерывает текущий поток (Nothing).
   type Neg[B] = B => Nothing
 
+  infix type -[A, B] = A + Neg[B]
+  infix type /[A, B] = A × Inv[B]
+
+
   object neg:
 
     println("==================================================")
@@ -98,9 +104,9 @@ object reversibleTypes:
         case Right((i, acc)) => outB((i - 1, acc * i)) // Прыжок в -(Int, Int)
 
     object test:
-    
+
       val factorial: Int => Int = trace(factorialStep)
-  
+
       println("factorial(5) = " + factorial(5)) // 120
 
   end neg
