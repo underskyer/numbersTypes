@@ -51,4 +51,6 @@ def main() =
   //
   //typeLevel.tuples.test
 
+  reversibleComputing.reversibleTypes.neg.test
+  reversibleComputing.reversibleTypes.bennett.test
 
