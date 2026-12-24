@@ -54,3 +54,6 @@ def main() =
   reversibleComputing.reversibleTypes.neg.test
   reversibleComputing.reversibleTypes.bennett.test
 
+  // Дистрибутивность Π над Σ
+  dependentChoiceIso.test
+
