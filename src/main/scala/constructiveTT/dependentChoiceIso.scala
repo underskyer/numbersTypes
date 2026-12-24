@@ -100,7 +100,6 @@ object dependentChoiceIso:
     println("            дистрибутивный закон                  ")
     println("==================================================")
 
-
     type B[x <: 𝔹] = 𝔹
     type C[x <: 𝔹, y <: 𝔹] = x match
       case false => y match
