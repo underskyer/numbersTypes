@@ -5,38 +5,31 @@ import numberTypes.natual.*
 @main
 def main() =
 
-  natural.test
-  recNatural.test
-  chirchNatural.test
-  indNatural.test
+  //natural.test
+  //recNatural.test
+  //chirchNatural.test
+  //indNatural.test
 
-  sigmaTypes.test
+  //sigmaTypes.test
   //finit.test
-  vec.test
-  vec.test.flatteners
-  natSigma.test
-  natSigmaGADT.test
-  natSigmaChirch.test
-  natPathDep.test
-  piTypes.testPiIso
+  //vec.test
+  //vec.test.flatteners
+  //natSigma.test
+  //natSigmaGADT.test
+  //natSigmaChirch.test
+  //natPathDep.test
+  //piTypes.testPiIso
   //recursor.test
   //natFixPathDep.test
-  natWellFounded.test
+  //natWellFounded.test
   //mTrees.test
-  natInductor.test
-  natWellFoundedNew.test
-  bTree.test
-  wType.test
-  wType.testNat
+  //natInductor.test
+  //natWellFoundedNew.test
+  //bTree.test
+  //wType.test
+  //wType.testNat
 
-  recursor.test
-
-  //identityType.test
-  //identityType.s1.test
-  //identityType.s1new.mobiusTest
-  //identityType.s1new.spiralTest
-  //identityType.s1new.pathDependentTest
-  //identityType.s2new.runS2()
+  //recursor.test
 
   //wholeNumbers.test
   //wholeNumbersDyn.test
@@ -51,9 +44,19 @@ def main() =
   //
   //typeLevel.tuples.test
 
-  reversibleComputing.reversibleTypes.neg.test
-  reversibleComputing.reversibleTypes.bennett.test
+  //reversibleComputing.reversibleTypes.neg.test
+  //reversibleComputing.reversibleTypes.bennett.test
 
   // Дистрибутивность Π над Σ
   dependentChoiceIso.test
+
+  identityType.test
+  identityType.s1.test
+  identityType.s1new.mobiusTest
+  identityType.s1new.spiralTest
+  identityType.s1new.pathDependentTest
+  identityType.s2new.runS2()
+  identityType.valueIdentity.test
+
+
 
