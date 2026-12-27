@@ -155,70 +155,39 @@ object typeId:
     assert(builtinDistance == 12.5)
     println(s"[=:=/opaque] Meters(12.5) -> Double: $builtinDistance")
 
-    // 6. Практическая задача: безопасное приведение значения,
-    //    тип которого известен только через runtime-тег.
-    //
-    // Ty[A] — GADT-представление типа A: конструктор IntTy относится
-    // только к Ty[Int], а BoolTy — только к Ty[Boolean].
-    enum Ty[A]:
-      case IntTy extends Ty[Int]
-      case BoolTy extends Ty[Boolean]
-
-    // Сравнение runtime-тегов возвращает доказательство равенства типов.
-    // В ветке (IntTy, IntTy) компилятор уже знает A = B = Int,
-    // поэтому там можно построить Refl[Int]().
-    def sameType[A, B](a: Ty[A], b: Ty[B]): Option[Id[A, B]] =
-      a match
-        case Ty.IntTy =>
-          b match
-            case Ty.IntTy => Some(Id.refl[Int])
-            case Ty.BoolTy => None
-        case Ty.BoolTy =>
-          b match
-            case Ty.IntTy => None
-            case Ty.BoolTy => Some(Id.refl[Boolean])
-
-    // То же самое через встроенный =:=.
-    def sameTypeBuiltin[A, B](a: Ty[A], b: Ty[B]): Option[A =:= B] =
-      a match
-        case Ty.IntTy =>
-          b match
-            case Ty.IntTy => Some(summon[Int =:= Int])
-            case Ty.BoolTy => None
-        case Ty.BoolTy =>
-          b match
-            case Ty.IntTy => None
-            case Ty.BoolTy => Some(summon[Boolean =:= Boolean])
-
-    // Внутри cast компилятор не знает, что A = B: равенство приходит
-    // только как значение Option[Id[A, B]] из sameType. Если теги
-    // совпали, доказательство применяется как функция A => B.
-    def cast[A, B](value: A, from: Ty[A], to: Ty[B]): Option[B] =
-      sameType(from, to).map(ev => ev(value))
-
-    def castBuiltin[A, B](value: A, from: Ty[A], to: Ty[B]): Option[B] =
-      sameTypeBuiltin(from, to).map(ev => ev(value))
-
-    val number = 42
-    val numberAsInt: Option[Int] = cast(number, Ty.IntTy, Ty.IntTy)
-    val numberAsBool: Option[Boolean] = cast(number, Ty.IntTy, Ty.BoolTy)
-    val builtinNumberAsInt: Option[Int] = castBuiltin(number, Ty.IntTy, Ty.IntTy)
-
-    assert(numberAsInt.contains(42))
-    assert(numberAsBool.isEmpty)
-    assert(builtinNumberAsInt.contains(42))
-    println(s"[runtime type tags] Int -> Int: $numberAsInt, Int -> Boolean: $numberAsBool")
-    println(s"[runtime type tags, =:=] Int -> Int: $builtinNumberAsInt")
-
-    // 7. Транзитивность: p, затем symm(p).
+    // 6. Транзитивность: p, затем symm(p).
     val chain: Id[x.type, x.type] = Id.transit(p, Id.symm(p))
     assert(chain(x) == x)
     println(s"[trans] trans(p, symm(p))($x) = ${chain(x)}")
 
-    // 8. Конгруэнтность: поднимаем равенство через List.
+    // 7. Конгруэнтность: поднимаем равенство через List.
     val lifted: Id[List[x.type], List[x.type]] =
       Id.cong[List, x.type, x.type](p)
     assert(lifted(List(x)) == List(x))
     println(s"[cong] cong[List](p) applied to List($x) = ${lifted(List(x))}")
+
+    // 8. Практическая задача: объединение значений из разных контейнеров.
+    //
+    // Метод combine работает с произвольными F[_] и G[_] и абстрактными A, B.
+    // Полиморфная функция f требует, чтобы у обоих контейнеров был один и тот же
+    // тип элемента X. Доказательство Id[A, B] приводит G[B] к G[A] через symm
+    // и transport — без Functor[G] и без приведения типов в клиентском коде.
+    // Если Id[A, B] отсутствует, вызов не компилируется.
+    def combine[F[_], G[_], H[_], A, B](
+      fa: F[A],
+      gb: G[B]
+    )(
+      f: [X] => (F[X], G[X]) => H[X]
+    )(using p: Id[A, B]): H[A] =
+      f(fa, Id.transport[G, B, A](Id.symm(p))(gb))
+
+    val primary: Option[Int] = Some(10)
+    val fallback: List[Int] = List(1, 2)
+    val merged: List[Int] = combine(primary, fallback)([X] =>
+      (opt: Option[X], xs: List[X]) => opt.toList ++ xs
+    )
+
+    assert(merged == List(10, 1, 2))
+    println(s"[combine] Some(10) + List(1, 2) = $merged")
 
     println("typeId.test OK")
