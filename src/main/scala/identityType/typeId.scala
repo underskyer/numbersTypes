@@ -3,75 +3,72 @@ package identityType
 import constructiveTT.piTypes.ℿ
 
 object typeId:
-  @scala.annotation.implicitNotFound(msg = "Cannot prove that ${X} =:= ${Y}.")
-  enum Id[X, Y] extends (X => Y):
-    case Refl[x]() extends Id[x, x]
 
-    // Все значения Id — это Refl, поэтому приведение X к Y безопасно.
+  sealed trait Id[X, Y] extends (X => Y):
     def apply(x: X): Y = this match
-      case Refl() => x.asInstanceOf[Y]
+      case Id.Refl() => x.asInstanceOf[Y]
 
   object Id:
-    given refl[X]: Id[X, X] = Id.Refl[X]()
+    case class Refl[X] private[Id]() extends Id[X, X]
+    given refl: [X] => Id[X, X] = Refl()
+    inline given cast: [X, Y] => (id: Id[X, Y]) => Conversion[X, Y] = new Conversion:
+      def apply(x: X): Y = id(x)
 
-  // Refl используется и как конструктор, и как тип;
-  // экспорт позволяет писать Refl[X]() вместо Id.Refl[X]().
-  export Id.Refl
+    // Мотив C[X, Y, P] индексируется singleton-типом доказательства p.type:
+    // именно через него результат J зависит от конкретного p.
+    def J[C[X, Y, P]](
+      base: [X] => (r: Refl[X]) => C[X, X, r.type]
+    ): [X, Y] => (p: Id[X, Y]) => C[X, Y, p.type] =
+      [X, Y] => p => p match
+        case r: Refl[x] => base[x](r).asInstanceOf[C[X, Y, p.type]]
 
-  // Мотив C[X, Y, P] индексируется singleton-типом доказательства p.type:
-  // именно через него результат J зависит от конкретного p.
-  def J[C[X, Y, P <: Singleton]](
-    base: [X] => (r: Refl[X]) => C[X, X, r.type]
-  ): [X, Y] => (p: Id[X, Y]) => C[X, Y, p.type] =
-    [X, Y] => (p: Id[X, Y]) => p match
-      case r: Refl[x] => base[x](r).asInstanceOf[C[X, Y, p.type]]
+    def symm[X, Y](p: Id[X, Y]): Id[Y, X] =
+      J[[A, B, P] =>> Id[B, A]](
+        [A] => r => r // для Refl[A] тип Id[A, A] сходится автоматически
+      )[X, Y](p)
 
-  def symm[X, Y](p: Id[X, Y]): Id[Y, X] =
-    J[[A, B, P] =>> Id[B, A]](
-      [A] => (r: Refl[A]) => r // для Refl[A] тип Id[A, A] сходится автоматически
-    )[X, Y](p)
+    def transport[F[_], X, Y](p: Id[X, Y])(fx: F[X]): F[Y] =
+      J[[A, B, P] =>> F[A] => F[B]](
+        [A] => _ => identity
+      )[X, Y](p)(fx)
 
-  def transport[F[_], X, Y](p: Id[X, Y])(fx: F[X]): F[Y] =
-    J[[A, B, P] =>> F[A] => F[B]](
-      [A] => (_: Refl[A]) => identity[F[A]]
-    )[X, Y](p)(fx)
+    // Транзитивность: J по p с мотивом C[A, B, P] = Id[B, Z] => Id[A, Z].
+    def transit[X, Y, Z](p: Id[X, Y], q: Id[Y, Z]): Id[X, Z] =
+      J[[A, B, P] =>> (Id[B, Z] => Id[A, Z])](
+        [A] => _ => identity
+      )[X, Y](p)(q)
 
-  // Транзитивность: J по p с мотивом C[A, B, P] = Id[B, Z] => Id[A, Z].
-  def trans[X, Y, Z](p: Id[X, Y], q: Id[Y, Z]): Id[X, Z] =
-    J[[A, B, P] =>> (Id[B, Z] => Id[A, Z])](
-      [A] => (_: Refl[A]) => (q: Id[A, Z]) => q
-    )[X, Y](p)(q)
+    // Конгруэнтность: равенство поднимается через конструктор типов F.
+    def cong[F[_], X, Y](p: Id[X, Y]): Id[F[X], F[Y]] =
+      J[[A, B, P] =>> Id[F[A], F[B]]](
+        [A] => _ => refl[F[A]]
+      )[X, Y](p)
 
-  // Конгруэнтность: равенство поднимается через конструктор типов F.
-  def cong[F[_], X, Y](p: Id[X, Y]): Id[F[X], F[Y]] =
-    J[[A, B, P] =>> Id[F[A], F[B]]](
-      [A] => (_: Refl[A]) => Refl[F[A]]()
-    )[X, Y](p)
+    // Результат применения J к доказательству равенства типов X и Y.
+    //
+    // Параметр P — тип доказательства (при вызове это singleton-тип p.type).
+    // Поля:
+    //   proof   — сохранённое исходное доказательство p: Id[X, Y];
+    //   convert — функция преобразования значения типа X в значение типа Y,
+    //             построенная из этого доказательства.
+    //
+    // Тип результата зависит от конкретного доказательства: у разных значений p
+    // будут разные типы proof (p.type), поэтому это именно зависимый мотив.
+    type ProofAndConversion[X, Y, P] = (proof: P, convert: X => Y)
 
-  // Результат применения J к доказательству равенства типов X и Y.
-  //
-  // Параметр P — тип доказательства (при вызове это singleton-тип p.type).
-  // Поля:
-  //   proof   — сохранённое исходное доказательство p: Id[X, Y];
-  //   convert — функция преобразования значения типа X в значение типа Y,
-  //             построенная из этого доказательства.
-  //
-  // Тип результата зависит от конкретного доказательства: у разных значений p
-  // будут разные типы proof (p.type), поэтому это именно зависимый мотив.
-  type ProofAndConversion[X, Y, P] = (proof: P, convert: X => Y)
-
-  // По доказательству p: Id[X, Y] строит пару (proof, convert).
-  //
-  // Мотив индукции: C[X, Y, P] = ProofAndConversion[X, Y, P].
-  // Базовый случай J: при X = Y = A и доказательстве r: Refl[A]
-  //   - proof = r (само доказательство),
-  //   - convert = r: Refl[A] наследует A => A, то есть сам r и есть
-  //     нужное преобразование (применение r к значению даёт его же).
-  // Для произвольного p: Id[X, Y] J переносит этот результат в C[X, Y, p.type].
-  def buildConversion[X, Y](p: Id[X, Y]): ProofAndConversion[X, Y, p.type] =
-    J[[A, B, P] =>> ProofAndConversion[A, B, P]](
-      [A] => (r: Refl[A]) => (proof = r, convert = r)
-    )[X, Y](p)
+    // По доказательству p: Id[X, Y] строит пару (proof, convert).
+    //
+    // Мотив индукции: C[X, Y, P] = ProofAndConversion[X, Y, P].
+    // Базовый случай J: при X = Y = A и доказательстве r: Refl[A]
+    //   - proof = r (само доказательство),
+    //   - convert = r: Refl[A] наследует A => A, то есть сам r и есть
+    //     нужное преобразование (применение r к значению даёт его же).
+    // Для произвольного p: Id[X, Y] J переносит этот результат в C[X, Y, p.type].
+    def buildConversion[X, Y](p: Id[X, Y]): ProofAndConversion[X, Y, p.type] =
+      J[[A, B, P] =>> ProofAndConversion[A, B, P]](
+        [A] => (r: Refl[A]) => (proof = r, convert = r)
+      )[X, Y](p)
+  end Id
 
   object test:
     println("==================================================")
@@ -86,13 +83,13 @@ object typeId:
     println(s"[apply] p($x) = ${p(x)}")
 
     // 2. Симметрия: мотив C[X, Y, P] = Id[Y, X].
-    val ps: Id[x.type, x.type] = symm(p)
+    val ps: Id[x.type, x.type] = Id.symm(p)
     assert(ps(x) == x)
     println(s"[symm] symm(p)($x) = ${ps(x)}")
 
     // 3. Транспорт вдоль равенства: мотив C[X, Y, P] = F[X] => F[Y].
     val values: List[x.type] = List(x)
-    val moved: List[x.type] = transport[List, x.type, x.type](p)(values)
+    val moved: List[x.type] = Id.transport[List, x.type, x.type](p)(values)
     assert(moved == List(x))
     println(s"[transport] List($x) -> $moved")
 
@@ -119,7 +116,7 @@ object typeId:
       def meters(value: Double): Meters = value
 
       // Создаётся внутри Units, где opaque-тип Meters прозрачен и равен Double.
-      val metersIsDouble: Id[Meters, Double] = Refl[Meters]()
+      val metersIsDouble: Id[Meters, Double] = Id.refl[Meters]
       val builtinMetersIsDouble: Meters =:= Double = summon[Meters =:= Double]
 
       val metersOrdering: Ordering[Meters] = Ordering.Double.TotalOrdering
@@ -129,8 +126,8 @@ object typeId:
     // Наш Id + зависимый мотив C[X, Y, P] = ProofAndConversion[X, Y, P].
     // J сохраняет доказательство в поле proof (тип proof — точный singleton-тип
     // Units.metersIsDouble.type) и даёт функцию convert: Meters => Double.
-    val conversion: ProofAndConversion[Units.Meters, Double, Units.metersIsDouble.type] =
-      buildConversion(Units.metersIsDouble)
+    val conversion: Id.ProofAndConversion[Units.Meters, Double, Units.metersIsDouble.type] =
+      Id.buildConversion(Units.metersIsDouble)
 
     val savedProof: Units.metersIsDouble.type = conversion.proof
     val rawDistance: Double = conversion.convert(distance)
@@ -143,7 +140,7 @@ object typeId:
     // нельзя использовать как Ordering[Double] даже при Meters <: Double.
     // Транспорт вдоль доказательства равенства переносит весь Ordering.
     val rawOrdering: Ordering[Double] =
-      transport[Ordering, Units.Meters, Double](Units.metersIsDouble)(Units.metersOrdering)
+      Id.transport[Ordering, Units.Meters, Double](Units.metersIsDouble)(Units.metersOrdering)
     assert(rawOrdering.compare(12.5, 3.5) > 0)
     println(s"[transport/invariant] Ordering.compare(12.5, 3.5) = ${rawOrdering.compare(12.5, 3.5)}")
 
@@ -174,12 +171,12 @@ object typeId:
       a match
         case Ty.IntTy =>
           b match
-            case Ty.IntTy => Some(Refl[Int]())
+            case Ty.IntTy => Some(Id.refl[Int])
             case Ty.BoolTy => None
         case Ty.BoolTy =>
           b match
             case Ty.IntTy => None
-            case Ty.BoolTy => Some(Refl[Boolean]())
+            case Ty.BoolTy => Some(Id.refl[Boolean])
 
     // То же самое через встроенный =:=.
     def sameTypeBuiltin[A, B](a: Ty[A], b: Ty[B]): Option[A =:= B] =
@@ -214,13 +211,13 @@ object typeId:
     println(s"[runtime type tags, =:=] Int -> Int: $builtinNumberAsInt")
 
     // 7. Транзитивность: p, затем symm(p).
-    val chain: Id[x.type, x.type] = trans(p, symm(p))
+    val chain: Id[x.type, x.type] = Id.transit(p, Id.symm(p))
     assert(chain(x) == x)
     println(s"[trans] trans(p, symm(p))($x) = ${chain(x)}")
 
     // 8. Конгруэнтность: поднимаем равенство через List.
     val lifted: Id[List[x.type], List[x.type]] =
-      cong[List, x.type, x.type](p)
+      Id.cong[List, x.type, x.type](p)
     assert(lifted(List(x)) == List(x))
     println(s"[cong] cong[List](p) applied to List($x) = ${lifted(List(x))}")
 
