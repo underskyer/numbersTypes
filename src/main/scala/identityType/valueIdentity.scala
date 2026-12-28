@@ -2,89 +2,74 @@ package identityType
 
 object valueIdentity:
 
+  // ValId[A] — сигма-пара значений и доказательства тождества их
+  // singleton-типов: (a: A, b: A, proof: typeId.Id[a.type, b.type]).
   sealed trait ValId[A]:
     val a: A
     val b: A
-
-    // Идентичность концов как первоклассное доказательство типов-синглтонов.
-    def eq: a.type =:= b.type
-
-    // Свидетель — само значение b; его тип b.type <: a.type & b.type.
-    type Evidence = b.type
-    def evidence: b.type = b
-
-    // J: мотив C зависит от типов концов и типа свидетеля.
-    // Перенос идёт через eq, поэтому asInstanceOf внутри J нет.
-    def J[C[_ <: A, _ <: A, _ <: A]](
-        onRefl: (x: A) => C[x.type, x.type, x.type]
-    ): C[a.type, b.type, b.type] =
-      val base: C[b.type, b.type, b.type] = onRefl(b)
-      val eqBA: b.type =:= a.type = eq.flip
-      val lifted: C[b.type, b.type, b.type] =:= C[a.type, b.type, b.type] =
-        eqBA.liftCo[[Z] =>> C[Z & A, b.type, b.type]]
-      lifted(base)
-
-    // Транспорт Лейбница — частный случай J.
-    def subst[P[_ <: A]](pa: P[a.type]): P[b.type] =
-      J[[X <: A, Y <: A, E <: A] =>> (P[X] => P[Y])] { x =>
-        (px: P[x.type]) => px
-      }(pa)
-
-  // Структурный мотив с дополнительным индексом-доказательством P.
-  // P стоит в контравариантной позиции: базовый случай задаётся на ValId[A],
-  // поэтому отрицательная зависимость от p.type выразима, а положительная
-  // (база именно на refl(p)) требует канонического терма или каста.
-  type Motive[A] = {
-    type Out[+X <: A, +Y <: A, +E <: A, -P <: ValId[A]]
-  }
-
-  extension [A](p: ValId[A])
-    def JProof[M <: Motive[A]](
-        m: M
-    )(
-        onRefl: (x: A) => m.Out[x.type, x.type, x.type, ValId[A]]
-    ): m.Out[p.a.type, p.b.type, p.b.type, p.type] =
-      val base: m.Out[p.b.type, p.b.type, p.b.type, ValId[A]] = onRefl(p.b)
-      val endpointEq: m.Out[p.b.type, p.b.type, p.b.type, ValId[A]] =:=
-        m.Out[p.a.type, p.b.type, p.b.type, ValId[A]] =
-        p.eq.flip.liftCo[[Z] =>> m.Out[Z & A, p.b.type, p.b.type, ValId[A]]]
-      val endpoint: m.Out[p.a.type, p.b.type, p.b.type, ValId[A]] =
-        endpointEq(base)
-      val lifted: m.Out[p.a.type, p.b.type, p.b.type, p.type] = endpoint
-      lifted
+    val proof: typeId.Id[a.type, b.type]
 
   object ValId:
-    private final class ReflImpl[A, X <: A](val a: X) extends ValId[A]:
-      val b: a.type = a
-      val eq: a.type =:= b.type = summon[a.type =:= b.type]
+    // Конкретное представление сигма-пары. Отдельный case class с X, Y
+    // сохраняет уточнение a: x.type, b: x.type в типе результата refl.
+    private final case class Sigma[A, X <: A, Y <: A](
+        a: X,
+        b: Y,
+        proof: typeId.Id[a.type, b.type]
+    ) extends ValId[A]
 
-    // Уточнённый тип: refl(x) сохраняет singleton-тип x.type для a и b.
+    // Единственный конструктор ValId: идентичность вводится рефлексивностью.
+    // Уточнённый тип сохраняет singleton-тип x.type для обоих концов.
     def refl[A](x: A): ValId[A] { val a: x.type; val b: x.type } =
-      ReflImpl[A, x.type](x)
+      Sigma[A, x.type, x.type](x, x, typeId.Id.refl[x.type])
 
-    private def unsafeSingletonEq[A, X <: A, Y <: A]: X =:= Y =
-      (summon[X =:= X]).asInstanceOf[X =:= Y]
+    // J выражен напрямую через typeId.Id.J.
+    // Мотив C зависит от типов концов и singleton-типа доказательства p.proof.
+    def J[A, C[X, Y, P]](
+        p: ValId[A]
+    )(
+        base: [X] => (r: typeId.Id.Refl[X]) => C[X, X, r.type]
+    ): C[p.a.type, p.b.type, p.proof.type] =
+      typeId.Id.J[C](base)[p.a.type, p.b.type](p.proof)
 
-    private final class RuntimeSame[A, X <: A, Y <: A](
-        val a: X,
-        val b: Y
-    ) extends ValId[A]:
-      val eq: a.type =:= b.type =
-        unsafeSingletonEq[A, a.type, b.type]
+    // Транспорт Лейбница — частный случай J.
+    def subst[A, P[_ <: A]](p: ValId[A])(px: P[p.a.type]): P[p.b.type] =
+      J[A, [X, Y, Pf] =>> (P[X & A] => P[Y & A])](p) {
+        [X] => _ => (px: P[X & A]) => px
+      }(px)
 
-    // same — введение доказательства ValId по результату рантайм-проверки.
-    // Он не вызывает J: J — элиминатор, который применяется уже к готовому p.
-    // Доверие сосредоточено здесь, в unsafeSingletonEq; перенос значения
-    // через p идёт только через J (или через subst, выраженный через J).
-    // same сохраняет оба пути: a: x.type, b: y.type.
-    def same[A](
-        x: A,
-        y: A,
-        identical: (A, A) => Boolean
-    ): Option[ValId[A] { val a: x.type; val b: y.type }] =
-      if identical(x, y) then
-        Some(RuntimeSame[A, x.type, y.type](x, y))
-      else None
+    // Перенос самого значения p.a в тип p.b.
+    def transport[A](p: ValId[A])(v: p.a.type): p.b.type =
+      J[A, [X, Y, Pf] =>> (X => Y)](p) {
+        [X] => _ => (v: X) => v
+      }(v)
+
+    // Симметрия: если p: a ~ b, то symm(p): b ~ a.
+    def symm[A](p: ValId[A]): ValId[A] { val a: p.b.type; val b: p.a.type } =
+      val reversed: typeId.Id[p.b.type, p.a.type] =
+        J[A, [X, Y, Pf] =>> typeId.Id[Y, X]](p) {
+          [X] => r => r
+        }
+      Sigma[A, p.b.type, p.a.type](p.b, p.a, reversed)
+
+    // Транзитивность: p: a ~ b и q: b ~ c дают trans(p)(q): a ~ c.
+    def trans[A, Z <: A](
+        p: ValId[A]
+    )(
+        q: ValId[A] { val a: p.b.type; val b: Z }
+    ): ValId[A] { val a: p.a.type; val b: Z } =
+      J[A, [X, Y, Pf] =>>
+        (ValId[A] { val a: Y & A; val b: Z } =>
+          ValId[A] { val a: X & A; val b: Z })](p) {
+        [X] => _ =>
+          (r: ValId[A] { val a: X & A; val b: Z }) => r
+      }(q)
+
+    // Конгруэнтность: равенство singleton-типов поднимается через F[_].
+    def cong[A, F[_]](p: ValId[A]): typeId.Id[F[p.a.type], F[p.b.type]] =
+      J[A, [X, Y, Pf] =>> typeId.Id[F[X], F[Y]]](p) {
+        [X] => _ => typeId.Id.refl[F[X]]
+      }
 
   object test:
     println("==================================================")
@@ -93,176 +78,170 @@ object valueIdentity:
 
     val x = 42
     val p = ValId.refl(x)
-    val y: p.b.type = p.subst[[T <: Int] =>> T](p.a: p.a.type)
-    val e: p.b.type = p.evidence
-    // У refl(x) концы известны как x.type, поэтому J имеет тип x.type.
+    val y: p.b.type = ValId.subst[Int, [T <: Int] =>> T](p)(p.a)
+    val e: p.b.type = p.b
     val viaJ: x.type =
-      p.J[[X <: Int, Y <: Int, E <: Int] =>> (X => Y)] { r =>
-        (v: r.type) => v
+      ValId.J[Int, [X, Y, Pf] =>> (X => Y)](p) {
+        [X] => _ => (v: X) => v
       }(p.a)
-    println(s"refl: x=$x y=$y evidence=$e viaJ=$viaJ")
+    val listEq: typeId.Id[List[p.a.type], List[p.b.type]] =
+      ValId.cong[Int, List](p)
+    val movedList = listEq(List(p.a))
+    assert(movedList == List(x))
+    println(s"refl: x=$x y=$y evidence=$e viaJ=$viaJ movedList=$movedList")
 
-    val refA = new Object
-    val refB = new Object
-    assert(ValId.same(refA, refB, _ eq _).isEmpty)
-    val some = ValId.same(refA, refA, _ eq _)
-    assert(some.nonEmpty)
-    val q = some.get
-    val sameRef: q.b.type =
-      q.J[[X <: AnyRef, Y <: AnyRef, E <: AnyRef] =>> (X => Y)] { r =>
-        (v: r.type) => v
-      }(q.a: q.a.type)
-    assert(sameRef eq refA)
-
-    val alias: Object = refA
-    val q2 = ValId.same(refA, alias, _ eq _).get
-    val sameAlias: alias.type =
-      q2.subst[[T <: AnyRef] =>> T](q2.a: q2.a.type)
-    assert(sameAlias eq refA)
-
-    object ProofMotive:
-      type Out[X <: Int, Y <: Int, E <: Int, P <: ValId[Int]] = P => String
-
-    val proofFn: p.type => String =
-      p.JProof(ProofMotive) { x0 => (r: ValId[Int]) => s"refl($x0), proof=$r" }
-    println(s"JProof: ${proofFn(p)}")
+    // Мотив зависит от singleton-типа самого доказательства p.proof.
+    val proofFn: p.proof.type => String =
+      ValId.J[Int, [X, Y, Pf] =>> (Pf => String)](p) {
+        [X] => r =>
+          (proof: r.type) => s"refl, proof preserved = ${proof.eq(r)}"
+      }
+    println(s"J/proof: ${proofFn(p.proof)}")
 
     // ================================================================
-    // Новые примеры: практическая польза эквивалентности значений
+    // Практическая задача 1: типизированная шина событий
     // ================================================================
-
-    // 1. Проверка длины во время выполнения открывает типизированный zip.
     //
-    // Fixed[N, A] — вектор, длина которого выражена singleton-типом N.
-    // zipFixed принимает два вектора только с одним и тем же индексом N.
-    // Длины n и m вычисляются в рантайме, поэтому статически n.type и m.type
-    // различны. Обычное сравнение n == m типы не сближает. ValId.same даёт
-    // доказательство p, а элиминатор p.J переносит ys в индекс n.type.
-    final case class Fixed[N <: Int, +A](size: N, items: Vector[A])
-
-    def fixed[A](n: Int)(items: A*): Fixed[n.type, A] =
-      Fixed(n, items.toVector)
-
-    def zipFixed[N <: Int, A, B](
-        xs: Fixed[N, A],
-        ys: Fixed[N, B]
-    ): Fixed[N, (A, B)] =
-      Fixed(xs.size, xs.items.zip(ys.items))
-
-    val n: Int = "abc".length
-    val m: Int = List(1, 2, 3).length
-    val xs: Fixed[n.type, String] = fixed(n)("a", "b", "c")
-    val ys: Fixed[m.type, Int] = fixed(m)(1, 2, 3)
-
-    // Без ValId:
-    // zipFixed(xs, ys)
-    //   -> ошибка компиляции: Fixed[m.type, Int] не подходит к Fixed[n.type, Int].
-    // if n == m then zipFixed(xs, ys)
-    //   -> та же ошибка: == сравнивает значения, но не доказывает равенство типов.
-
-    val zipped: Option[Fixed[n.type, (String, Int)]] =
-      ValId.same(n, m, _ == _).map { p =>
-        // J по p: мотив C[X, Y, E] = Fixed[Y, Int] => Fixed[X, Int].
-        // На refl(r) это тождественная функция; на p даёт перенос
-        // Fixed[p.b.type, Int] (то есть Fixed[m.type, Int]) в Fixed[p.a.type, Int].
-        val moveToA: Fixed[p.b.type, Int] => Fixed[p.a.type, Int] =
-          p.J[[X <: Int, Y <: Int, E <: Int] =>>
-            (Fixed[Y, Int] => Fixed[X, Int])] { r =>
-            (v: Fixed[r.type, Int]) => v
-          }
-        val ysAtN: Fixed[n.type, Int] = moveToA(ys)
-        zipFixed(xs, ysAtN)
-      }
-
-    assert(
-      zipped.exists(z =>
-        z.size == n && z.items == Vector("a" -> 1, "b" -> 2, "c" -> 3)
-      )
-    )
-    assert(ValId.same(n, 2, _ == _).isEmpty)
-    println(s"[ValId/runtime-length] ${zipped.map(_.items)}")
-
-    // 2. Динамический строковый тег открывает типизированный обработчик.
+    // В multi-tenant шине топик создаётся во время выполнения (по одному
+    // объекту Topic на арендатора/комнату). Event[T, A] индексирован
+    // singleton-типом конкретного runtime-топика T, а Broker[T] принимает
+    // только события своего топика.
     //
-    // Command[Tag, Payload] — команда с фантомным тегом Tag <: String.
-    // Обработчик handleTimeout принимает только команду с тегом "timeout".
-    // Реальный тег dynamicTag — обычная строка, полученная в рантайме.
-    // Доказательство p из ValId.same(dynamicTag, "timeout", _ == _) даёт
-    // элиминатор p.J, который переносит команду из тега p.a.type в p.b.type.
-    final case class Command[+Tag <: String, +Payload](
-        tag: Tag,
-        payload: Payload
-    )
-
-    def handleTimeout(cmd: Command["timeout", Int]): String =
-      s"timeout=${cmd.payload}ms"
-
-    val dynamicTag: String = List("time", "out").mkString
-    val rawCommand: Command[dynamicTag.type, Int] =
-      Command[dynamicTag.type, Int](dynamicTag, 2500)
-
-    // Без ValId:
-    // handleTimeout(rawCommand)
-    //   -> ошибка компиляции: Command[dynamicTag.type, Int] не подходит
-    //      к Command["timeout", Int].
-    // if dynamicTag == "timeout" then handleTimeout(rawCommand)
-    //   -> тоже не компилируется: проверка == не уточняет тип тега.
-
-    val handled: Option[String] =
-      ValId.same(dynamicTag, "timeout", _ == _).map { p =>
-        // J по p: мотив C[X, Y, E] = Command[X, Int] => Command[Y, Int].
-        // Это фактически p.subst, развёрнутый до явного J.
-        val moveToB: Command[p.a.type, Int] => Command[p.b.type, Int] =
-          p.J[[X <: String, Y <: String, E <: String] =>>
-            (Command[X, Int] => Command[Y, Int])] { r =>
-            (c: Command[r.type, Int]) => c
-          }
-        handleTimeout(moveToB(rawCommand))
-      }
-
-    assert(handled.contains("timeout=2500ms"))
-    assert(ValId.same(dynamicTag, "port", _ == _).isEmpty)
-    println(s"[ValId/dynamic-tag] ${handled}")
-
-    // 3. Тождество ссылок переносит тикет между алиасами владельца.
+    // Два модуля могут держать разные ссылки на один и тот же объект Topic.
+    // Доказательство p: ValId[Topic] говорит, что p.a и p.b — один и тот же
+    // топик, но компилятор не знает, что p.a.type = p.b.type. Элиминатор J
+    // переносит событие из типа Event[p.a.type, A] в Event[p.b.type, A],
+    // поэтому событие, полученное через один handle, можно опубликовать
+    // через Broker другого handle. subst делает то же для пачки событий.
     //
-    // Ticket[O] привязан к конкретному владельцу O (обычно singleton-типу
-    // ссылки). ownerA и ownerB статически имеют разные типы: ownerB объявлен
-    // как Owner, хотя в рантайме это тот же объект. ValId.same с предикатом
-    // _ eq _ даёт доказательство p, а элиминатор p.J переносит
-    // Ticket[ownerA.type] в Ticket[ownerB.type], и тикет принимает ownerB.
-    final class Owner(val name: String)
-    final case class Ticket[+O <: Owner](owner: O, id: Int)
+    // Контрпримеры без ValId:
+    //   target.publish(event)
+    //     -> ошибка компиляции: Event[p.a.type, A] не подходит к
+    //        Event[p.b.type, A], который ожидает Broker[p.b.type].
+    //   if p.a eq p.b then target.publish(event)
+    //     -> проверка тождества в runtime не уточняет singleton-типы ветки.
+    //   typeId.Id[Topic, Topic]
+    //     -> есть для любых двух Topic (статический тип у всех один), поэтому
+    //        равенство типов не различает значения p.a и p.b и не помогает.
+    //   Событие из другого runtime-топика опубликовать нельзя: для разных
+    //   значений Topic нет ValId (refl связывает значение только с самим собой).
+    final class Topic(val name: String):
+      def event[A](payload: A): Event[this.type, A] = Event(this, payload)
 
-    def checkIn[O <: Owner](owner: O, ticket: Ticket[O]): String =
-      s"${owner.name}#${ticket.id}"
+    final case class Event[+T <: Topic, +A](topic: T, payload: A)
 
-    val ownerA = new Owner("db-1")
-    val ownerB: Owner = ownerA
-    val ticket: Ticket[ownerA.type] = Ticket[ownerA.type](ownerA, 7)
+    def forward[A](p: ValId[Topic])(
+        event: Event[p.a.type, A]
+    ): Event[p.b.type, A] =
+      ValId.J[Topic, [X, Y, Pf] =>>
+        (Event[X & Topic, A] => Event[Y & Topic, A])](p) {
+        [X] => _ => (e: Event[X & Topic, A]) => e
+      }(event)
 
-    // Без ValId:
-    // checkIn(ownerB, ticket)
-    //   -> ошибка компиляции: Ticket[ownerA.type] не подходит к тикету
-    //      владельца типа ownerB.type.
-    // if ownerA eq ownerB then checkIn(ownerB, ticket)
-    //   -> проверка тождества ссылок не меняет типы в ветке.
+    def forwardAll[A](p: ValId[Topic])(
+        events: List[Event[p.a.type, A]]
+    ): List[Event[p.b.type, A]] =
+      ValId.subst[Topic, [X <: Topic] =>> List[Event[X, A]]](p)(events)
 
-    val checked: Option[String] =
-      ValId.same(ownerA, ownerB, _ eq _).map { p =>
-        // J по p: мотив C[X, Y, E] = Ticket[X] => Ticket[Y].
-        // На refl(r) это тождество, на p — перенос тикета к p.b.
-        val moveToB: Ticket[p.a.type] => Ticket[p.b.type] =
-          p.J[[X <: Owner, Y <: Owner, E <: Owner] =>>
-            (Ticket[X] => Ticket[Y])] { r =>
-            (t: Ticket[r.type]) => t
-          }
-        checkIn(p.b, moveToB(ticket))
-      }
+    final class Broker[T <: Topic](val topic: T):
+      private val delivered = scala.collection.mutable.ArrayBuffer.empty[Event[T, Any]]
+      def publish[A](event: Event[T, A]): String =
+        delivered += event
+        s"${topic.name}:${event.payload}"
 
-    assert(checked.contains("db-1#7"))
-    val otherOwner = new Owner("db-2")
-    assert(ValId.same(ownerA, otherOwner, _ eq _).isEmpty)
-    println(s"[ValId/reference] ${checked}")
+    val topic = new Topic("orders")
+    // В реальной системе такое доказательство приходит из слоя проводки,
+    // который связывает два интерфейса к одному runtime-топику.
+    val topicProof: ValId[Topic] = ValId.refl(topic)
+    val source = new Broker[topicProof.a.type](topicProof.a)
+    val target = new Broker[topicProof.b.type](topicProof.b)
+    val event: Event[topicProof.a.type, Int] = topicProof.a.event(42)
+    val forwarded: Event[topicProof.b.type, Int] = forward(topicProof)(event)
+    val published = target.publish(forwarded)
+    val sourcePublished = source.publish(event)
+    val batch: List[Event[topicProof.b.type, Int]] =
+      forwardAll(topicProof)(List(event))
+
+    assert(published == "orders:42" && sourcePublished == "orders:42")
+    assert(batch.size == 1 && (batch.head.topic eq topic) && batch.head.payload == 42)
+    println(s"[ValId/topic] $published; batch=${batch.size}")
+
+    // ================================================================
+    // Практическая задача 2: ресурсы, привязанные к runtime-арене
+    // ================================================================
+    //
+    // Арена (Region) создаётся под запрос во время выполнения и владеет
+    // ресурсами. alloc возвращает Resource[this.type, A], то есть ресурс
+    // привязан к singleton-типу конкретной арены. Освобождать ресурс можно
+    // только через handle той же арены.
+    //
+    // Если два компонента получили разные handle одной арены, p: ValId[Region]
+    // доказывает их тождество. ValId.J переносит Resource[p.a.type, A] в
+    // Resource[p.b.type, A], и p.b.free принимает ресурс. symm даёт обратную
+    // передачу, trans — цепочку handle'ов p: A ~ B, q: B ~ C.
+    //
+    // Контрпримеры без ValId:
+    //   regionProof.b.free(resource)
+    //     -> ошибка компиляции: Resource[p.a.type, A] не подходит к
+    //        Resource[p.b.type, A], который ожидает free.
+    //   if regionProof.a eq regionProof.b then regionProof.b.free(resource)
+    //     -> runtime-проверка не меняет типы; ошибка остаётся.
+    //   typeId.Id[Region, Region]
+    //     -> существует и для двух разных арен, поэтому не доказывает,
+    //        что за handle'ами скрыта одна и та же арена.
+    //   Для разных Region нет ValId: смешивать ресурсы разных арен нельзя.
+    final class Region(val name: String):
+      private var released = List.empty[String]
+      def alloc[A](value: A): Resource[this.type, A] = Resource(this, value)
+      def free[A](resource: Resource[this.type, A]): String =
+        released = s"${resource.value}" :: released
+        s"freed ${resource.value} in $name"
+      def releasedValues: List[String] = released
+
+    final case class Resource[+R <: Region, A](region: R, value: A)
+
+    def transfer[A](p: ValId[Region])(
+        resource: Resource[p.a.type, A]
+    ): Resource[p.b.type, A] =
+      ValId.J[Region, [X, Y, Pf] =>>
+        (Resource[X & Region, A] => Resource[Y & Region, A])](p) {
+        [X] => _ => (r: Resource[X & Region, A]) => r
+      }(resource)
+
+    def giveBack[A](p: ValId[Region])(
+        resource: Resource[p.b.type, A]
+    ): Resource[p.a.type, A] =
+      transfer[A](ValId.symm(p))(resource)
+
+    def releaseThrough[A](p: ValId[Region])(
+        resource: Resource[p.a.type, A]
+    ): String =
+      p.b.free(transfer[A](p)(resource))
+
+    def releaseAfterChain[A, Z <: Region](
+        p: ValId[Region],
+        q: ValId[Region] { val a: p.b.type; val b: Z }
+    )(resource: Resource[p.a.type, A]): Resource[Z, A] =
+      val combined = ValId.trans(p)(q)
+      transfer[A](combined)(resource)
+
+    val region = new Region("request-42")
+    val regionProof: ValId[Region] = ValId.refl(region)
+    val resource: Resource[regionProof.a.type, String] =
+      regionProof.a.alloc("payload")
+    val moved: Resource[regionProof.b.type, String] = transfer(regionProof)(resource)
+    val returned: Resource[regionProof.a.type, String] = giveBack(regionProof)(moved)
+    val freed = releaseThrough(regionProof)(returned)
+
+    val next: ValId[Region] { val a: regionProof.b.type; val b: regionProof.b.type } =
+      ValId.refl(regionProof.b)
+    val chained: Resource[regionProof.b.type, String] =
+      releaseAfterChain(regionProof, next)(returned)
+    val chainedFreed = regionProof.b.free(chained)
+
+    assert(freed == "freed payload in request-42")
+    assert(chainedFreed == "freed payload in request-42")
+    assert(region.releasedValues == List("payload", "payload"))
+    println(s"[ValId/region] $freed; $chainedFreed")
 
     println("valueIdentity.test OK")
