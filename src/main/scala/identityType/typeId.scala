@@ -1,7 +1,5 @@
 package identityType
 
-import constructiveTT.piTypes.ℿ
-
 object typeId:
 
   sealed trait Id[X, Y] extends (X => Y):
@@ -11,7 +9,7 @@ object typeId:
   object Id:
     case class Refl[X] private[Id]() extends Id[X, X]
     given refl: [X] => Id[X, X] = Refl()
-    inline given cast: [X, Y] => (id: Id[X, Y]) => Conversion[X, Y] = new Conversion:
+    inline given cast: [X, Y] => (id: Id[X, Y]) => Conversion[X, Y] = new:
       def apply(x: X): Y = id(x)
 
     // Мотив C[X, Y, P] индексируется singleton-типом доказательства p.type:
@@ -27,11 +25,6 @@ object typeId:
         [A] => r => r // для Refl[A] тип Id[A, A] сходится автоматически
       )[X, Y](p)
 
-    def transport[F[_], X, Y](p: Id[X, Y])(fx: F[X]): F[Y] =
-      J[[A, B, P] =>> F[A] => F[B]](
-        [A] => _ => identity
-      )[X, Y](p)(fx)
-
     // Транзитивность: J по p с мотивом C[A, B, P] = Id[B, Z] => Id[A, Z].
     def transit[X, Y, Z](p: Id[X, Y], q: Id[Y, Z]): Id[X, Z] =
       J[[A, B, P] =>> (Id[B, Z] => Id[A, Z])](
@@ -39,6 +32,8 @@ object typeId:
       )[X, Y](p)(q)
 
     // Конгруэнтность: равенство поднимается через конструктор типов F.
+    // Так как Id[F[X], F[Y]] — функция F[X] => F[Y], cong заменяет и
+    // транспорт: cong[F, X, Y](p)(fx) переводит F[X] в F[Y].
     def cong[F[_], X, Y](p: Id[X, Y]): Id[F[X], F[Y]] =
       J[[A, B, P] =>> Id[F[A], F[B]]](
         [A] => _ => refl[F[A]]
@@ -87,11 +82,12 @@ object typeId:
     assert(ps(x) == x)
     println(s"[symm] symm(p)($x) = ${ps(x)}")
 
-    // 3. Транспорт вдоль равенства: мотив C[X, Y, P] = F[X] => F[Y].
+    // 3. Транспорт вдоль равенства: cong даёт Id[F[X], F[Y]], а значит
+    // и функцию F[X] => F[Y].
     val values: List[x.type] = List(x)
-    val moved: List[x.type] = Id.transport[List, x.type, x.type](p)(values)
+    val moved: List[x.type] = Id.cong[List, x.type, x.type](p)(values)
     assert(moved == List(x))
-    println(s"[transport] List($x) -> $moved")
+    println(s"[cong/transport] List($x) -> $moved")
 
     // 4. Практическая задача: единицы измерения скрывают представление.
     //
@@ -138,11 +134,11 @@ object typeId:
 
     // Ordering инвариантен по типу элемента, поэтому Ordering[Meters]
     // нельзя использовать как Ordering[Double] даже при Meters <: Double.
-    // Транспорт вдоль доказательства равенства переносит весь Ordering.
+    // cong вдоль доказательства равенства переносит весь Ordering.
     val rawOrdering: Ordering[Double] =
-      Id.transport[Ordering, Units.Meters, Double](Units.metersIsDouble)(Units.metersOrdering)
+      Id.cong[Ordering, Units.Meters, Double](Units.metersIsDouble)(Units.metersOrdering)
     assert(rawOrdering.compare(12.5, 3.5) > 0)
-    println(s"[transport/invariant] Ordering.compare(12.5, 3.5) = ${rawOrdering.compare(12.5, 3.5)}")
+    println(s"[cong/invariant] Ordering.compare(12.5, 3.5) = ${rawOrdering.compare(12.5, 3.5)}")
 
     // 5. Та же практическая задача через встроенный =:=.
     //
@@ -171,7 +167,7 @@ object typeId:
     // Метод combine работает с произвольными F[_] и G[_] и абстрактными A, B.
     // Полиморфная функция f требует, чтобы у обоих контейнеров был один и тот же
     // тип элемента X. Доказательство Id[A, B] приводит G[B] к G[A] через symm
-    // и transport — без Functor[G] и без приведения типов в клиентском коде.
+    // и cong — без Functor[G] и без приведения типов в клиентском коде.
     // Если Id[A, B] отсутствует, вызов не компилируется.
     def combine[F[_], G[_], H[_], A, B](
       fa: F[A],
@@ -179,7 +175,7 @@ object typeId:
     )(
       f: [X] => (F[X], G[X]) => H[X]
     )(using p: Id[A, B]): H[A] =
-      f(fa, Id.transport[G, B, A](Id.symm(p))(gb))
+      f(fa, Id.cong[G, B, A](Id.symm(p))(gb))
 
     val primary: Option[Int] = Some(10)
     val fallback: List[Int] = List(1, 2)
@@ -189,5 +185,101 @@ object typeId:
 
     assert(merged == List(10, 1, 2))
     println(s"[combine] Some(10) + List(1, 2) = $merged")
+
+    // 9. Равенство как ограничение на тип-конструктор.
+    //
+    // Метод расширения asMap на List[A] применим, только если A — это
+    // пара (K, V). Доказательство ev: Id[A, (K, V)] поднимается через
+    // конструктор List с помощью cong (аналог liftCo), после чего список
+    // превращается в List[(K, V)] и собирается в Map.
+    extension [A](items: List[A])
+      def asMap[K, V](using ev: Id[A, (K, V)]): Map[K, V] =
+        Id.cong[List, A, (K, V)](ev)(items).toMap // реализован совершенно аналогичным способом
+
+    val items = List("a" -> 1, "b" -> 2)
+    val map1 = items.asMap
+    assert(map1 == Map("a" -> 1, "b" -> 2))
+    println(s"[Id/cong/liftCo] List.asMap = $map1")
+    // val numbers = List(1, 2, 3)
+    // numbers.asMap // Ошибка компиляции: нет Id[Int, (K, V)]
+
+    // 10. Перенос состояния между модулями с path-dependent типом State.
+    //
+    // Предметная область — модули с внутренним состоянием.
+    //
+    // Термины:
+    //   модуль (Module) — самостоятельный компонент, который скрывает
+    //     конкретное представление своего состояния за абстрактным
+    //     типом-членом State и предоставляет только операции над ним;
+    //   состояние (State) — внутренние данные модуля; у каждого модуля
+    //     свой path-dependent тип m.State, даже если представление общее;
+    //   начальное состояние (initial) — значение State, с которого модуль
+    //     начинает работу;
+    //   отображение (render) — преобразование состояния в строку;
+    //   синхронизация — передача состояния одного модуля другому через
+    //     доказательство ev: Id[m1.State, m2.State]. В обобщённой функции
+    //     syncAndRender компилятор не знает, что типы состояний совпадают,
+    //     поэтому равенство передаётся явно.
+    trait Module:
+      type State
+      def initial: State
+      def render(s: State): String
+
+    def syncAndRender(m1: Module, m2: Module)(using ev: Id[m1.State, m2.State]): String =
+      val s1: m1.State = m1.initial
+      // Передаём состояние из первого модуля во второй.
+      m2.render(ev(s1))
+
+    object SourceModule extends Module:
+      type State = Int
+      def initial: State = 7
+      def render(s: State): String = s"source=$s"
+
+    object SinkModule extends Module:
+      type State = Int
+      def initial: State = 0
+      def render(s: State): String = s"rendered($s)"
+
+    val rendered: String = syncAndRender(SourceModule, SinkModule)
+    assert(rendered == "rendered(7)")
+    println(s"[Id/path-dependent] syncAndRender = $rendered")
+
+    // 11. Фантомные типы: сборка только после заполнения обязательных частей.
+    sealed trait Empty
+    sealed trait Filled
+
+    case class RequestBuilder[HostState, PathState](host: String = "", path: String = ""):
+      def withHost(h: String): RequestBuilder[Filled, PathState] =
+        copy(host = h)
+
+      def withPath(p: String): RequestBuilder[HostState, Filled] =
+        copy(path = p)
+
+      // Собрать запрос можно только когда оба фантомных типа равны Filled.
+      def build(using evHost: Id[HostState, Filled], evPath: Id[PathState, Filled]): String =
+        s"https://$host/$path"
+
+    val valid: String = RequestBuilder[Empty, Empty]()
+      .withHost("example.com")
+      .withPath("api/v1")
+      .build
+    assert(valid == "https://example.com/api/v1")
+    println(s"[Id/phantom] built request = $valid")
+    // RequestBuilder[Empty, Empty]().withHost("example.com").build
+    // Не компилируется: отсутствует Id[Empty, Filled].
+
+    // 12. Строгое равенство типов против вывода LUB.
+    //
+    // LUB (Least Upper Bound) — наименьшая верхняя грань типов: наименьший
+    // тип U, такой что A <: U и B <: U. В Scala 3 для Int и String это,
+    // например, Int | String. Обычный параметр A в def same[A](a: A, b: A)
+    // компилятор может поднять до LUB типов аргументов, и вызов same(1, "2")
+    // скомпилируется. Здесь же требуется точное Id[A, B], без поднятия типов.
+    def strictlySame[A, B](a: A, b: B)(using ev: Id[A, B]): (A, B) = (a, b)
+
+    val strictPair = strictlySame(1, 2)
+    assert(strictPair == (1, 2))
+    println(s"[Id/strict] strictlySame(1, 2) = $strictPair")
+    // strictlySame(1, "2") // Ошибка: нет Id[Int, String]
 
     println("typeId.test OK")
