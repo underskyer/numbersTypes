@@ -8,6 +8,7 @@
         <option name="modules">
           <set>
             <option value="C:\Users\User\numbersTypes" />
+            <option value="C:\Users\User\numbersTypes\project" />
           </set>
         </option>
         <option name="sbtVersion" value="2.0.9" />
