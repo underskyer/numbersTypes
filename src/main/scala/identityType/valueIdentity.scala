@@ -34,22 +34,22 @@ object valueIdentity:
 
     // Транспорт Лейбница — частный случай J.
     def subst[A, P[_ <: A]](p: ValId[A])(px: P[p.a.type]): P[p.b.type] =
-      J[A, [X, Y, Pf] =>> (P[X & A] => P[Y & A])](p) {
-        [X] => _ => (px: P[X & A]) => px
-      }(px)
+      J[A, [X, Y, Pf] =>> (P[X & A] => P[Y & A])](p)(
+        [X] => _ => identity[P[X & A]]
+      )(px)
 
     // Перенос самого значения p.a в тип p.b.
     def transport[A](p: ValId[A])(v: p.a.type): p.b.type =
-      J[A, [X, Y, Pf] =>> (X => Y)](p) {
+      J[A, [X, Y, Pf] =>> (X => Y)](p)(
         [X] => _ => (v: X) => v
-      }(v)
+      )(v)
 
     // Симметрия: если p: a ~ b, то symm(p): b ~ a.
     def symm[A](p: ValId[A]): ValId[A] { val a: p.b.type; val b: p.a.type } =
       val reversed: typeId.Id[p.b.type, p.a.type] =
-        J[A, [X, Y, Pf] =>> typeId.Id[Y, X]](p) {
+        J[A, [X, Y, Pf] =>> typeId.Id[Y, X]](p)(
           [X] => r => r
-        }
+        )
       Sigma[A, p.b.type, p.a.type](p.b, p.a, reversed)
 
     // Транзитивность: p: a ~ b и q: b ~ c дают trans(p)(q): a ~ c.
@@ -60,16 +60,16 @@ object valueIdentity:
     ): ValId[A] { val a: p.a.type; val b: Z } =
       J[A, [X, Y, Pf] =>>
         (ValId[A] { val a: Y & A; val b: Z } =>
-          ValId[A] { val a: X & A; val b: Z })](p) {
+          ValId[A] { val a: X & A; val b: Z })](p)(
         [X] => _ =>
           (r: ValId[A] { val a: X & A; val b: Z }) => r
-      }(q)
+      )(q)
 
     // Конгруэнтность: равенство singleton-типов поднимается через F[_].
     def cong[A, F[_]](p: ValId[A]): typeId.Id[F[p.a.type], F[p.b.type]] =
-      J[A, [X, Y, Pf] =>> typeId.Id[F[X], F[Y]]](p) {
+      J[A, [X, Y, Pf] =>> typeId.Id[F[X], F[Y]]](p)(
         [X] => _ => typeId.Id.refl[F[X]]
-      }
+      )
 
   object test:
     println("==================================================")
@@ -81,9 +81,9 @@ object valueIdentity:
     val y: p.b.type = ValId.subst[Int, [T <: Int] =>> T](p)(p.a)
     val e: p.b.type = p.b
     val viaJ: x.type =
-      ValId.J[Int, [X, Y, Pf] =>> (X => Y)](p) {
+      ValId.J[Int, [X, Y, Pf] =>> (X => Y)](p)(
         [X] => _ => (v: X) => v
-      }(p.a)
+      )(p.a)
     val listEq: typeId.Id[List[p.a.type], List[p.b.type]] =
       ValId.cong[Int, List](p)
     val movedList = listEq(List(p.a))
@@ -92,10 +92,10 @@ object valueIdentity:
 
     // Мотив зависит от singleton-типа самого доказательства p.proof.
     val proofFn: p.proof.type => String =
-      ValId.J[Int, [X, Y, Pf] =>> (Pf => String)](p) {
+      ValId.J[Int, [X, Y, Pf] =>> (Pf => String)](p)(
         [X] => r =>
           (proof: r.type) => s"refl, proof preserved = ${proof.eq(r)}"
-      }
+      )
     println(s"J/proof: ${proofFn(p.proof)}")
 
     // ================================================================
@@ -134,9 +134,9 @@ object valueIdentity:
         event: Event[p.a.type, A]
     ): Event[p.b.type, A] =
       ValId.J[Topic, [X, Y, Pf] =>>
-        (Event[X & Topic, A] => Event[Y & Topic, A])](p) {
+        (Event[X & Topic, A] => Event[Y & Topic, A])](p)(
         [X] => _ => (e: Event[X & Topic, A]) => e
-      }(event)
+      )(event)
 
     def forwardAll[A](p: ValId[Topic])(
         events: List[Event[p.a.type, A]]
@@ -204,9 +204,9 @@ object valueIdentity:
         resource: Resource[p.a.type, A]
     ): Resource[p.b.type, A] =
       ValId.J[Region, [X, Y, Pf] =>>
-        (Resource[X & Region, A] => Resource[Y & Region, A])](p) {
+        (Resource[X & Region, A] => Resource[Y & Region, A])](p)(
         [X] => _ => (r: Resource[X & Region, A]) => r
-      }(resource)
+      )(resource)
 
     def giveBack[A](p: ValId[Region])(
         resource: Resource[p.b.type, A]
